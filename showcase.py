@@ -89,7 +89,6 @@ class FakeNetwork():
         x = self.fc(x, w, b, relu=False)
         return x
 
-
     def prune_model(self, prune_amount=0.1):
         def prune(w, prune_amount):
             q = np.quantile(w, prune_amount, overwrite_input=True)
@@ -102,12 +101,23 @@ class FakeNetwork():
             w = w * mask
             self.weights[l] = w
 
+    def prune_model_random(self, prune_amount=0.1):
+        def prune(w, prune_amount):
+            mask = np.random.rand(*w.shape)
+            mask = mask > prune_amount
+            return mask
+        
+        for l in range(len(self.weights[:-1])):
+            w = self.weights[l]
+            mask = prune(w, prune_amount)
+            w = w * mask
+            self.weights[l] = w
 def main():
 
     seed = 0
     batch = 32
-    model = [16,32,32,10]
-    prune_amount = 0.1
+    model = [16,32,32,32,10]
+    prune_amount = 0.01
 
     # Generate fake data
     problem = FakeProblem(model, batch)
@@ -128,12 +138,17 @@ def main():
 
     diff_1 = np.mean(np.abs(output_avg - output_1))
     diff_2 = np.mean(np.abs(output_normal - output_1))
-    print(f"Error with average pruning: {diff_1:.3f}; Error with normal pruning: {diff_2:.3f}")
 
+    # Random Pruning
+    nn = FakeNetwork(weights, biases)
+    nn.prune_model_random(prune_amount=prune_amount)
+    output_random = nn(x)
 
+    diff_1 = np.mean(np.abs(output_avg - output_1))
+    diff_2 = np.mean(np.abs(output_normal - output_1))
+    diff_3 = np.mean(np.abs(output_random - output_1))
 
-
-
+    print(f"Error with average pruning: {diff_1:.3f} \nError with normal pruning: {diff_2:.3f} \nError with random pruning: {diff_3:.3f}")
 
 
 
