@@ -98,7 +98,7 @@ class FakeNetwork():
             mask = w > q
             return mask
         def solve(a, b):
-            sol = np.linalg.lstsq(a, b, rcond=-1)
+            sol = np.linalg.lstsq(a, b, rcond=0.001)
             return sol[0]
         def colab(w, mask, samples):
             nrows, ncols = w.shape
@@ -188,7 +188,7 @@ def main():
     seed1 = 1
     batch = 128
     model = [16,32,64,64,32,10]
-    prune_amount = 0.01
+    prune_amount = 0.5
 
     # Generate fake data
     problem = FakeProblem(model, batch)
