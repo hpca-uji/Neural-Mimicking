@@ -89,6 +89,74 @@ class FakeNetwork():
         x = self.fc(x, w, b, relu=False)
         return x
 
+    def prune_model_colab(self, x_input, prune_amount=0.1):
+        '''
+        https://ojs.aaai.org/index.php/AAAI/article/view/16978
+        '''
+        def prune(w, prune_amount):
+            q = np.quantile(w, prune_amount, overwrite_input=True)
+            mask = w > q
+            return mask
+        def solve(a, b):
+            sol = np.linalg.lstsq(a, b, rcond=-1)
+            return sol[0]
+        def colab(w, mask, samples):
+            nrows, ncols = w.shape
+            nsamples, nrows = samples.shape
+            zeros = np.zeros((nsamples,))
+            for i in range(ncols):
+                mask_col = mask[:,i]
+                a = np.copy(samples)
+                b = []
+                for j in range(nrows):
+                    if not mask_col[j]:
+                        b += [np.copy(a[:,j])]
+                        a[:,j] = zeros
+                b = np.array(b).transpose()
+                if b.size < 1:
+                    continue
+                alpha = solve(a, b)
+                index_j = 0
+                for j in range(nrows):
+                    if not mask_col[j]:
+                        for k in range(nrows):
+                            if mask_col[k]:
+                                w[k,i] += alpha[k,index_j] * w[j,i]
+                        index_j += 1
+            return w
+
+        x = x_input
+        for l in range(len(self.weights[:-1])):
+            w = self.weights[l]
+            b = self.biases[l]
+            x_avg = np.expand_dims(np.average(np.abs(x), axis=0), axis=1)
+            w_contribution = x_avg * w
+            w_contribution = np.concatenate((w_contribution, np.expand_dims(b, axis=0)), axis=0)
+            mask = prune(w_contribution, prune_amount)
+            w = colab(w, mask[:-1], x)
+            w = w * mask[:-1]
+            b = b * mask[-1]
+            self.weights[l] = w
+            self.biases[l] = b
+
+            x = self.fc(x, w, b, relu=True)
+        
+        # Last layer (no ReLU)
+        w = self.weights[-1]
+        b = self.biases[-1]
+        x_avg = np.expand_dims(np.average(np.abs(x), axis=0), axis=1)
+        w_contribution = x_avg * w
+        w_contribution = np.concatenate((w_contribution, np.expand_dims(b, axis=0)), axis=0)
+        mask = prune(w_contribution, prune_amount)
+        w = colab(w, mask[:-1], x)
+        w = w * mask[:-1]
+        b = b * mask[-1]
+        self.weights[-1] = w
+        self.biases[-1] = b
+
+        x = self.fc(x, w, b, relu=False)
+        return x
+
     def prune_model(self, prune_amount=0.1):
         def prune(w, prune_amount):
             q = np.quantile(w, prune_amount, overwrite_input=True)
@@ -112,17 +180,27 @@ class FakeNetwork():
             mask = prune(w, prune_amount)
             w = w * mask
             self.weights[l] = w
+
+
 def main():
 
-    seed = 0
-    batch = 32
-    model = [16,32,32,32,10]
+    seed0 = 0
+    seed1 = 1
+    batch = 128
+    model = [16,32,64,64,32,10]
     prune_amount = 0.01
 
     # Generate fake data
     problem = FakeProblem(model, batch)
-    x = problem.gen_input(seed)
-    weights, biases = problem.gen_weights(seed)
+    x = problem.gen_input(seed0)
+    weights, biases = problem.gen_weights(seed1)
+
+    # Colab Average Pruning
+    nn = FakeNetwork(weights, biases)
+    output_1 = nn(x)
+    x_small = x[:64]
+    nn.prune_model_colab(x_small, prune_amount=prune_amount)
+    output_colab = nn(x)
 
     # Average Pruning
     nn = FakeNetwork(weights, biases)
@@ -144,13 +222,15 @@ def main():
     nn.prune_model_random(prune_amount=prune_amount)
     output_random = nn(x)
 
+    diff_4 = np.mean(np.abs(output_colab - output_1))
     diff_1 = np.mean(np.abs(output_avg - output_1))
     diff_2 = np.mean(np.abs(output_normal - output_1))
     diff_3 = np.mean(np.abs(output_random - output_1))
 
-    print(f"Error with average pruning: {diff_1:.3f} \nError with normal pruning: {diff_2:.3f} \nError with random pruning: {diff_3:.3f}")
-
-
+    print((f"Error with colab pruning: {diff_4:.5f} \n"
+          f"Error with average pruning: {diff_1:.5f} \n"
+          f"Error with normal pruning: {diff_2:.5f} \n"
+          f"Error with random pruning: {diff_3:.5f}"))
 
 if __name__ == "__main__":
     main()
