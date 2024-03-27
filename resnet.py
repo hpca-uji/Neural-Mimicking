@@ -1,4 +1,4 @@
-import os, re, time, json
+import os, re, time, json, sys
 import numpy as np
 import tensorflow as tf
 from tensorflow.keras.applications.resnet50 import ResNet50
@@ -96,7 +96,6 @@ def prune_model(model, samples, prune_amount=0.1):
 
     x = samples
     for layer in model.layers:
-        print(layer._name)
         if "dense" in layer._name:
             weights = layer._trainable_weights
             weights = layer.get_weights()
@@ -124,26 +123,30 @@ def main():
         checkpoint = tf.keras.callbacks.ModelCheckpoint('./weights/resnet.h5', monitor='val_loss', verbose=0, save_best_only=True, mode='min')
         history = model.fit(training_images, training_labels, 
                             validation_data = (validation_images, validation_labels), 
-                            epochs=1, 
+                            epochs=5, 
                             callbacks = [checkpoint],
                             batch_size=64)
         #plot_train(history)
+    output = "./output.txt"
+    sys.stdout = open(output, "a")
 
-    if False: # Original model test
+    if True: # Original model test
         model = tf.keras.models.load_model('./weights/resnet.h5')
-        test_images = validation_images[0:64]
-        test_labels = validation_labels[0:64]
-        loss, accuracy = model.evaluate(test_images, test_labels, batch_size=64)
-        print(f"Validation - Loss: {loss} || Accuracy: {accuracy}")
+        test_images = validation_images #[0:256]
+        test_labels = validation_labels #[0:256]
+        loss, accuracy = model.evaluate(test_images, test_labels, batch_size=64, verbose=0)
+        print(f"Validation - Loss: {loss} || Accuracy: {accuracy}", flush=True)
 
-    test_images = training_images[0:5000]
-    model = tf.keras.models.load_model('./weights/resnet.h5')
-    model = prune_model(model, test_images, prune_amount=0.5)
+    for prune_i in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]:
+        test_images = training_images[0:2000]
+        model = tf.keras.models.load_model('./weights/resnet.h5')
+        model = prune_model(model, test_images, prune_amount=prune_i)
 
-    test_images = validation_images[0:64]
-    test_labels = validation_labels[0:64]
-    loss, accuracy = model.evaluate(test_images, test_labels, batch_size=64)
-    print(f"Validation - Loss: {loss} || Accuracy: {accuracy}")
+        test_images = validation_images #[0:256]
+        test_labels = validation_labels #[0:256]
+        loss, accuracy = model.evaluate(test_images, test_labels, batch_size=64, verbose=0)
+        #print(f"Prune NO Colab %: {prune_i}; Val-Loss; {loss}; Accuracy; {accuracy}", flush=True)
+        print(f"Prune %: {prune_i}; Val-Loss; {loss}; Accuracy; {accuracy}", flush=True)
 
 def test():    
     model = tf.keras.models.load_model('./weights/resnet.h5')
@@ -171,6 +174,8 @@ def test():
 
 
 if __name__ == "__main__":
+    #output = "./output.txt"
+    #sys.stdout = open(output, "w")
     main()
 
 
