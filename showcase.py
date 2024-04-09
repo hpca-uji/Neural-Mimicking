@@ -103,25 +103,22 @@ class FakeNetwork():
         def colab(w, mask, samples):
             nrows, ncols = w.shape
             nsamples, nrows = samples.shape
-            zeros = np.zeros((nsamples,))
             for i in range(ncols):
                 mask_col = mask[:,i]
-                a = np.copy(samples)
-                b = []
-                for j in range(nrows):
-                    if not mask_col[j]:
-                        b += [np.copy(a[:,j])]
-                        a[:,j] = zeros
-                b = np.array(b).transpose()
-                if b.size < 1:
+                if np.sum(mask_col) == 0:
                     continue
+                a = np.copy(samples)
+                b = a[:,np.logical_not(mask_col)]
+                a = a[:,mask_col]
                 alpha = solve(a, b)
                 index_j = 0
                 for j in range(nrows):
                     if not mask_col[j]:
+                        index_k = 0
                         for k in range(nrows):
                             if mask_col[k]:
-                                w[k,i] += alpha[k,index_j] * w[j,i]
+                                w[k,i] += alpha[index_k,index_j] * w[j,i]
+                                index_k += 1
                         index_j += 1
             return w
 

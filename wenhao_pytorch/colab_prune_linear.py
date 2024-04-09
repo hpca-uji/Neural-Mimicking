@@ -4,7 +4,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torchvision import transforms, datasets
-import resnet
+#import resnet
 import argparse
 import os
 import random
@@ -115,7 +115,7 @@ class NeuralNet(nn.Module):
         out = self.fc3(out)
         return out
 print(len(train_loader)-1)
-model = NeuralNet(input_size, hidden_size, len(train_loader)-1).to(device)
+model = NeuralNet(input_size, hidden_size, len(train_loader)-1) #.to(device)
 checkpoint = torch.load('mlp.th', map_location='cuda:0')
 
 model.load_state_dict(checkpoint['state_dict'])
@@ -209,7 +209,11 @@ def forward_sampling(model, val_loader):
 acc = validate(test_loader, model)
 #print('acc', acc)
 
-inputs_dict = forward_sampling(model, train_loader)
+if False:
+    inputs_dict = forward_sampling(model, train_loader)
+    prune(model, args.ratio_pruning, inputs_dict)
+if True:
+    prune_L1_weight(model, args.ratio_pruning)
 
-prune(model, args.ratio_pruning, inputs_dict)
+acc = validate(test_loader, model)
 

@@ -45,9 +45,8 @@ def prune_model_l1(model, samples, prune_amount=0.1):
     def prune(w, prune_amount):
         q = np.quantile(w, prune_amount, overwrite_input=False)
         mask = w > q
-        return mask
+        return w * mask
     
-    x = samples
     for layer in model.layers:
         if "dense" in layer._name:
             weights = layer.get_weights()
@@ -58,7 +57,6 @@ def prune_model_l1(model, samples, prune_amount=0.1):
                 else:
                     new_weights += [w]
             layer.set_weights(new_weights)
-        x = layer(x)
     
     model.compile(optimizer='SGD', 
                 loss='sparse_categorical_crossentropy',

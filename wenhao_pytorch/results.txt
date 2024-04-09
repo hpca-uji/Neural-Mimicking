@@ -1,0 +1,19 @@
+Model without Weight Decay:
+    Model acc -> 89.46%
+    Pruning L1:
+        50% of all weights in msa -> 86.87%
+        75% of all weights in msa -> 47.87%
+    
+        75% of Q and K -> 85.32%
+        85% of Q and K -> 73.45%
+
+        85% of Q, K, V -> 50.19%
+
+        50% of Q, K, V and mlp -> 86.97%
+        85% of Q, K, V and mlp -> 29.98%
+
+    Pruning with Input, no colab:
+        75% of Q and K -> 82.57%
+        85% of Q and K -> 68.25%
+
+        85% of Q, K, V -> 50.19%
