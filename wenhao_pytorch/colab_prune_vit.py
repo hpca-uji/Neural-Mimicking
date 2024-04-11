@@ -101,44 +101,44 @@ if __name__ == "__main__":
         return correct / total * 100
 
     def prune_model(model, samples, prune_amount=0.1):
-        def prune_weights(w, x_input, prune_amount):
-            def prune(w, prune_amount):
-                q = np.quantile(w, prune_amount, overwrite_input=False)
-                mask = w >= q
-                return mask
+        def prune(w, prune_amount):
+            q = np.quantile(w, prune_amount, overwrite_input=False)
+            mask = w >= q
+            return mask
 
-            def solve(a, b):
-                sol = scipy.linalg.lstsq(a, b, cond=0.01, overwrite_a=True, overwrite_b=True)
-                return sol[0]
+        def solve(a, b):
+            sol = scipy.linalg.lstsq(a, b, cond=0.01, overwrite_a=True, overwrite_b=True)
+            return sol[0]
 
-            def colab(w, mask, samples):
-                #print(samples.shape)
-                #print(w.shape)
-                nrows, ncols = w.shape
-                nsamples, nrows = samples.shape
-                
-                zeros = np.zeros((nsamples,))
-                for i in range(ncols):
-                    mask_col = mask[:, i]
-                    a = np.copy(samples)
-                    b = []
-                    for j in range(nrows):
-                        if not mask_col[j]:
-                            b += [np.copy(a[:, j])]
-                            a[:, j] = zeros
-                    b = np.array(b).transpose()
-                    if b.size < 1:
-                        continue
-                    alpha = solve(a, b)
-                    index_j = 0
-                    for j in range(nrows):
-                        if not mask_col[j]:
-                            for k in range(nrows):
-                                if mask_col[k]:
-                                    w[k, i] += alpha[k, index_j] * w[j, i]
-                            index_j += 1
-                return w
+        def colab(w, mask, samples):
+            #print(samples.shape)
+            #print(w.shape)
+            nrows, ncols = w.shape
+            nsamples, nrows = samples.shape
             
+            zeros = np.zeros((nsamples,))
+            for i in range(ncols):
+                mask_col = mask[:, i]
+                a = np.copy(samples)
+                b = []
+                for j in range(nrows):
+                    if not mask_col[j]:
+                        b += [np.copy(a[:, j])]
+                        a[:, j] = zeros
+                b = np.array(b).transpose()
+                if b.size < 1:
+                    continue
+                alpha = solve(a, b)
+                index_j = 0
+                for j in range(nrows):
+                    if not mask_col[j]:
+                        for k in range(nrows):
+                            if mask_col[k]:
+                                w[k, i] += alpha[k, index_j] * w[j, i]
+                        index_j += 1
+            return w
+            
+        def prune_weights(w, x_input, prune_amount):
             x = x_input
             x_avg = np.expand_dims(np.average(np.abs(x), axis=0), axis=1)
             w_contribution = np.abs(x_avg * w)
@@ -148,6 +148,49 @@ if __name__ == "__main__":
             w = w * mask
             #print(w.shape)
             return w
+        
+        def prune_conv(weights, x_input, prune_amount):
+            def im2col(x, co, ci, h, w, kh, kw, 
+                       vpadding, hpadding,
+                       vstride, hstride,
+                       vdilation, hdilation):
+                hh = (h + 2 * vpadding - vdilation * (kh - 1) - 1) // vstride + 1
+                ww = (w + 2 * hpadding - hdilation * (kw - 1) - 1) // hstride + 1
+                cols = np.zeros((ci * kh * kw, co * hh * ww))
+                for cci in range(ci):
+                    for ii in range(kh):
+                        for jj in range(kw):
+                            row = cci * kh * kw + ii * kw + jj
+                            for cco in range(co):
+                                for xx in range(hh):
+                                    x_x = vstride * xx + vdilation * ii - vpadding
+                                    if 0 <= x_x < h:
+                                        for yy in range(ww):
+                                            x_y = hstride * yy + hdilation * jj - hpadding
+                                            if 0 <= x_y < w:
+                                                col = cco * hh * ww + xx * ww + yy
+                                                cols[col, row] = x[cco, cci, x_x, x_y]
+                return cols
+
+            def kernel2w(kernel):
+                return kernel.reshape(kernel.shape[0], -1)
+
+            def w2kernel(weights, shape):
+                return weights.reshape(shape)
+                
+            vpadding, hpadding, vdilation, hdilation, vstride, hstride = 1, 1, 1, 1, 1, 1
+            shape = weights.shape
+            co, ci, kh, kw = shape
+            b, ci, h, w = x_input.shape
+            w_reshape = kernel2w(weights)
+            x_reshape = im2col(x_input, co, ci, h, w, kh, kw, vpadding, hpadding, vstride, hstride, vdilation, hdilation)
+
+            w_reshape = prune_weights(w_reshape, x_reshape, prune_amount)
+            weights = w2kernel(w_reshape, shape)
+            return weights
+
+
+
 
         with torch.no_grad():
             for i, module in enumerate(model.enc):
