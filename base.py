@@ -80,12 +80,6 @@ class Model(nn.Module):
             print(f"Model loaded from {path}, starting from epoch {epoch}")
         return epoch
 
-def _weights_init(m):
-    classname = m.__class__.__name__
-    #print(classname)
-    if isinstance(m, nn.Linear) or isinstance(m, nn.Conv2d):
-        nn.init.kaiming_normal_(m.weight)
-
 class LambdaLayer(nn.Module):
     def __init__(self, lambd):
         super(LambdaLayer, self).__init__()
@@ -94,3 +88,12 @@ class LambdaLayer(nn.Module):
     def forward(self, x):
         return self.lambd(x)
     
+def pair(t):
+    return t if isinstance(t, tuple) else (t, t)
+
+def flatten_list(S):
+    if S == []:
+        return S
+    if isinstance(S[0], list):
+        return flatten_list(S[0]) + flatten_list(S[1:])
+    return S[:1] + flatten_list(S[1:])

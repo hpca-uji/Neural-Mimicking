@@ -1,103 +1,24 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from einops import rearrange
+from einops.layers.torch import Rearrange
 
+from base import *
 from pruning import *
-
-class Model(nn.Module):
-    def __init__(self):
-        super(Model, self).__init__()
-
-    def train_f(self, train_data, test_data, num_epochs=10):
-        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-        self.to(device)
-
-        # Step 4: Training Loop
-        for epoch in range(num_epochs):  # Loop over the dataset multiple times
-            # Train
-            self.train()
-            running_loss = 0.0
-            for i, data in enumerate(train_data, 0):
-                inputs, labels = data[0].to(device), data[1].to(device)  # Move inputs and labels to the device
-                
-                self.optimizer.zero_grad()
-                outputs = self(inputs)
-                loss = self.loss(outputs, labels)
-                loss.backward()
-                self.optimizer.step()
-                
-                running_loss += loss.item()
-                if i % 100 == 99:  # Print every 100 mini-batches
-                    print(f'Epoch [{epoch + 1}/{num_epochs}], Step [{i + 1}/{len(train_data)}], Loss: {running_loss / 100:.4f}', flush=True)
-                    running_loss = 0.0
-
-            # Evaluate
-            self.eval()
-            correct = 0
-            total = 0
-            with torch.no_grad():  # Disable gradient calculation for testing
-                for data in test_data:
-                    images, labels = data[0].to(device), data[1].to(device)
-                    outputs = self(images)
-                    _, predicted = torch.max(outputs, 1)
-                    total += labels.size(0)
-                    correct += (predicted == labels).sum().item()
-            print(f'Epoch [{epoch + 1}/{num_epochs}], Test Accuracy: {100 * correct / total:.2f}%', flush=True)
-
-        print('Finished Training')
-
-    def evaluate_f(self, testloader):
-        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-        self.to(device)
-        self.eval()  # Set the model to evaluation mode
-        correct = 0
-        total = 0
-        with torch.no_grad():  # Disable gradient calculation for testing
-            for data in testloader:
-                images, labels = data[0].to(device), data[1].to(device)
-                outputs = self(images)
-                _, predicted = torch.max(outputs, 1)
-                total += labels.size(0)
-                correct += (predicted == labels).sum().item()
-
-        print(f'Accuracy on 10,000 test images: {100 * correct / total:.2f}%')
-
-    def save_model(self, epoch, path='model.pth', verbose=True):
-        state = {
-            'model_state_dict': self.state_dict(),
-            'optimizer_state_dict': self.optimizer.state_dict(),
-            'epoch': epoch
-        }
-        torch.save(state, path)
-        if verbose:
-            print(f"Model saved to {path}")
-
-    def load_model(self, path='model.pth', verbose=False):
-        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-        checkpoint = torch.load(path, map_location=torch.device(device))
-        self.load_state_dict(checkpoint['model_state_dict'])
-        self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
-        epoch = checkpoint['epoch']
-        
-        if verbose:
-            print(f"Model loaded from {path}, starting from epoch {epoch}")
-        return epoch
-
 
 def _weights_init(m):
     classname = m.__class__.__name__
     #print(classname)
     if isinstance(m, nn.Linear) or isinstance(m, nn.Conv2d):
         nn.init.kaiming_normal_(m.weight)
-
-class LambdaLayer(nn.Module):
-    def __init__(self, lambd):
-        super(LambdaLayer, self).__init__()
-        self.lambd = lambd
-
-    def forward(self, x):
-        return self.lambd(x)
     
+#=========================================================================================
+# 
+#   CNN Layers and models
+# 
+#=========================================================================================
+
 class Conv2dIm2Col(nn.Module):
     def __init__(self, in_planes, planes, kernel_size=3, stride=1, padding=1, bias=False):
         super(Conv2dIm2Col, self).__init__()
@@ -166,7 +87,6 @@ class BasicBlock(nn.Module):
 class ResNet(PruningModel):
     def __init__(self, block, num_blocks, num_classes=10):
         super(ResNet, self).__init__()
-        self.fc_layers = []
         self.in_planes = 16
 
         self.conv1 = Conv2dIm2Col(3, 16, kernel_size=3, stride=1, padding=1, bias=False)
@@ -177,6 +97,7 @@ class ResNet(PruningModel):
         self.layer3 = self._make_layer(block, 64, num_blocks[2], stride=2)
         self.linear = FCPrune(64, num_classes)
         self.fc_layers += [self.linear]
+        self.fc_layers = flatten_list(self.fc_layers)
 
         self.apply(_weights_init)
 
@@ -188,7 +109,7 @@ class ResNet(PruningModel):
             self.in_planes = planes * block.expansion
 
         for block in layers:
-            self.fc_layers += block.conv1.fc, block.conv2.fc
+            self.fc_layers += [block.conv1.fc, block.conv2.fc]
 
         return nn.Sequential(*layers)
 
@@ -206,5 +127,135 @@ def resnet20(num_class=10):
     return ResNet(BasicBlock, [3, 3, 3], num_classes=num_class)
 
 
+#=========================================================================================
+# 
+#   ViT Layers and models
+# 
+#=========================================================================================
 
+def posemb_sincos_2d(patches, temperature = 10000):
+    _, h, w, dim, device, dtype = *patches.shape, patches.device, patches.dtype
 
+    y, x = torch.meshgrid(torch.arange(h, device = device), torch.arange(w, device = device), indexing = 'ij')
+    assert (dim % 4) == 0, 'feature dimension must be multiple of 4 for sincos emb'
+    omega = torch.arange(dim // 4, device = device) / (dim // 4 - 1)
+    omega = 1. / (temperature ** omega)
+
+    y = y.flatten()[:, None] * omega[None, :]
+    x = x.flatten()[:, None] * omega[None, :] 
+    pe = torch.cat((x.sin(), x.cos(), y.sin(), y.cos()), dim = 1)
+    return pe.type(dtype)
+
+class FeedForward(nn.Module):
+    def __init__(self, dim, hidden_dim):
+        super().__init__()
+        self.ln = nn.LayerNorm(dim)
+        self.fc1 = FCPrune(dim, hidden_dim, bias=True)
+        self.act = nn.GELU()
+        self.fc2 = FCPrune(hidden_dim, dim, bias=True)
+        self.fc_layers = [self.fc1, self.fc2]
+
+    def forward(self, x):
+        x = self.ln(x)
+        x = self.fc1(x)
+        x = self.act(x)
+        x = self.fc2(x)
+        return x
+
+class Attention(nn.Module):
+    def __init__(self, dim, heads = 8, dim_head = 64):
+        super().__init__()
+        inner_dim = dim_head *  heads
+        self.heads = heads
+
+        self.layernorm = nn.LayerNorm(dim)
+        self.fc_qkv = FCPrune(dim, inner_dim * 3, bias = False)
+        self.softmax = nn.Softmax(dim = -1)
+        self.scale = dim_head ** -0.5
+        self.fc_v = FCPrune(inner_dim, dim, bias = False)
+
+        self.fc_layers = [self.fc_qkv, self.fc_v]
+
+    def forward(self, x):
+        x = self.layernorm(x)
+
+        qkv = self.fc_qkv(x).chunk(3, dim = -1)
+        q, k, v = map(lambda t: rearrange(t, 'b n (h d) -> b h n d', h = self.heads), qkv)
+
+        dots = torch.matmul(q, k.transpose(-1, -2)) * self.scale
+
+        attn = self.softmax(dots)
+
+        out = torch.matmul(attn, v)
+        out = rearrange(out, 'b h n d -> b n (h d)')
+        return self.fc_v(out)
+
+class Transformer(nn.Module):
+    def __init__(self, dim, depth, heads, dim_head, mlp_dim):
+        super().__init__()
+        self.layers = nn.ModuleList([])
+        self.fc_layers = []
+        for _ in range(depth):
+            mha = Attention(dim, heads = heads, dim_head = dim_head)
+            ff = FeedForward(dim, mlp_dim)
+            self.layers.append(nn.ModuleList([mha, ff]))
+            self.fc_layers += [*mha.fc_layers, *ff.fc_layers]
+
+    def forward(self, x):
+        for mha, ff in self.layers:
+            x = mha(x) + x
+            x = ff(x) + x
+        return x
+
+class SimpleViT(PruningModel):
+    def __init__(self, *, image_size, patch_size, num_classes, dim, depth, heads, mlp_dim, channels = 3, dim_head = 64):
+        super().__init__()
+        image_height, image_width = pair(image_size)
+        patch_height, patch_width = pair(patch_size)
+
+        assert image_height % patch_height == 0 and image_width % patch_width == 0, 'Image dimensions must be divisible by the patch size.'
+
+        num_patches = (image_height // patch_height) * (image_width // patch_width)
+        patch_dim = channels * patch_height * patch_width
+
+        self.rearrange = Rearrange('b c (h p1) (w p2) -> b h w (p1 p2 c)', p1 = patch_height, p2 = patch_width)
+        self.fc1 = FCPrune(patch_dim, dim, bias=True)
+
+        self.transformer = Transformer(dim, depth, heads, dim_head, mlp_dim)
+
+        self.identity = nn.Identity()
+        self.layernorm = nn.LayerNorm(dim)
+        self.fc2 = FCPrune(dim, num_classes, bias=True)
+
+        self.fc_layers += [self.fc1, *self.transformer.fc_layers, self.fc2]
+        self.fc_layers = flatten_list(self.fc_layers)
+        
+        self.apply(_weights_init)
+
+    def forward(self, img):
+        *_, h, w, dtype = *img.shape, img.dtype
+
+        x = self.rearrange(img)
+        x = self.fc1(x)
+        pe = posemb_sincos_2d(x)
+        x = rearrange(x, 'b ... d -> b (...) d') + pe
+
+        x = self.transformer(x)
+        x = x.mean(dim = 1)
+
+        x = self.identity(x)
+        x = self.layernorm(x)
+        return self.fc2(x)
+    
+def vit_cifar10():
+    return SimpleViT(
+        image_size=32,
+        channels=3,
+        num_classes=10,
+        patch_size=4,
+        dim=384,
+        dim_head=32,
+        mlp_dim=384,
+        heads=12,
+        depth=7,
+    )

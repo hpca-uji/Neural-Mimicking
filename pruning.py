@@ -19,9 +19,8 @@ class FCPrune(nn.Module):
         self.make_noprunable()
 
     def make_prunable(self, method, rate=0.5, colab_f=None, n_samples_for_colab=5000):
-        if not hasattr(self, method):
-            raise Exception(f"FCPrune has no pruning method named: {method}")
-        self.forward = getattr(self, method)
+        self.forward = self.forward_with_pruning
+        self.pruning_method = method
         self.pruning_rate = rate
         self.colab = colab_f
         self.n_samples_for_colab = n_samples_for_colab
@@ -29,20 +28,18 @@ class FCPrune(nn.Module):
     def make_noprunable(self):
         self.forward = self.forward_default
 
-    def prune_l1(self, rate=0.5):
-        """Prune weights by zeroing out those below the threshold."""
-        prune.l1_unstructured(self.fc, name='weight', amount=rate)
-        prune.remove(self.fc, 'weight')
-
     def forward_default(self, x):
         return self.fc(x)
 
     def forward_with_pruning(self, x):
-        self.prune_with_weight_threshold_paper(x)
-        global NLAYERSTOPRUNE, ACTUALLAYER
-        ACTUALLAYER += 1
-        #print(f"Pruned {ACTUALLAYER} out of {NLAYERSTOPRUNE}")
+        self.pruning_method(fc=self.fc, inputs=x, pruning_rate=self.pruning_rate,
+                            colab=self.colab, n_samples_for_colab=self.n_samples_for_colab)
         return self.fc(x)
+
+    def prune_l1(self, rate=0.5):
+        """Prune weights by zeroing out those below the threshold."""
+        prune.l1_unstructured(self.fc, name='weight', amount=rate)
+        prune.remove(self.fc, 'weight')
 
     def count_ratio(self):
         inputs = inputs.cpu().numpy()
@@ -57,56 +54,16 @@ class FCPrune(nn.Module):
         z_r = zero_ele / total_ele
         print('zero is', z_r)
 
-    def iap(self, inputs):
-        device = torch.device('cuda' if self.fc.weight.is_cuda else 'cpu')
-        inputs = inputs.cpu().numpy()
-        w_cpu = self.fc.weight.data.cpu().numpy()
-        x_avg = np.average(np.abs(inputs), axis=0, keepdims=True)
-        w_contribution = np.abs(x_avg * w_cpu)
-        if self.fc.bias is not None and not isinstance(self.fc.bias, bool):
-            b_cpu = self.fc.bias.data.cpu().numpy()
-            w_contribution = np.concatenate((w_contribution, np.expand_dims(b_cpu, axis=1)), axis=1)
-
-        q = np.quantile(w_contribution, self.pruning_rate, overwrite_input=False)
-        mask = w_contribution > q
-        if self.fc.bias is not None and not isinstance(self.fc.bias, bool):            
-            self.fc.bias.data = torch.tensor(b_cpu * mask[:,-1], device=device)
-            mask = mask[:,:-1]
-
-        if self.colab is None:
-            self.fc.weight.data = torch.tensor(w_cpu * mask, device=device)
-            return
-
-        if self.n_samples_for_colab > inputs.shape[0]:
-            inputs = inputs[:self.n_samples_for_colab]
-        self.fc.weight.data = torch.tensor(self.colab(w_cpu, mask, inputs) * mask, device=device)
-        return
-
-    def iap_paper(self, inputs):
-        device = torch.device('cuda' if self.fc.weight.is_cuda else 'cpu')
-        inputs = inputs.cpu().numpy()
-        w_cpu = self.fc.weight.data.cpu().numpy()
-        numerator = np.average(np.abs(np.einsum('ij,kj->ikj',inputs, w_cpu)), axis=0)
-        denominator = np.sum(numerator, axis=0, keepdims=True)
-        if self.fc.bias is not None and not isinstance(self.fc.bias, bool):   
-            bias = self.fc.bias.cpu().numpy()
-            denominator = denominator + np.expand_dims(bias, axis=1)
-
-        w_contribution = numerator / denominator
-        q = np.quantile(w_contribution, self.pruning_rate, overwrite_input=False)
-        mask = w_contribution > q
-        self.fc.weight.data = torch.tensor(w_cpu * mask, device=device)
-        return
-    
 class PruningModel(Model):
     def __init__(self):
         super(PruningModel, self).__init__()
+        self.fc_layers = []
 
-    def prune(self, method="l1", rate=0.5, input_data=None, colab_f="", n_samples_for_colab=5000):
-        if method == "l1":
+    def prune(self, method, rate=0.5, input_data=None, colab_f="", n_samples_for_colab=5000):
+        if method == l1:
             for fc in self.fc_layers:
                 fc.prune_l1(rate=rate)
-                return
+            return
             
         for fc in self.fc_layers:
             fc.make_prunable(method, rate=rate, colab_f=colab_f, n_samples_for_colab=n_samples_for_colab)
@@ -117,11 +74,55 @@ class PruningModel(Model):
         self.eval()
         with torch.no_grad():
             self.forward(input_data)
-        self.train()
 
+        self.train()
         for fc in self.fc_layers:
             fc.make_noprunable()
 
+def l1():
+    # Name holder
+    pass
+
+def iap(*, fc, inputs, pruning_rate, colab, n_samples_for_colab):
+    device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
+    inputs = inputs.cpu().numpy()
+    w_cpu = fc.weight.data.cpu().numpy()
+    x_avg = np.average(np.abs(inputs), axis=0, keepdims=True)
+    w_contribution = np.abs(x_avg * w_cpu)
+    if fc.bias is not None and not isinstance(fc.bias, bool):
+        b_cpu = fc.bias.data.cpu().numpy()
+        w_contribution = np.concatenate((w_contribution, np.expand_dims(b_cpu, axis=1)), axis=1)
+
+    q = np.quantile(w_contribution, pruning_rate, overwrite_input=False)
+    mask = w_contribution > q
+    if fc.bias is not None and not isinstance(fc.bias, bool):            
+        fc.bias.data = torch.tensor(b_cpu * mask[:,-1], device=device)
+        mask = mask[:,:-1]
+
+    if colab is None:
+        fc.weight.data = torch.tensor(w_cpu * mask, device=device)
+        return
+
+    if n_samples_for_colab > inputs.shape[0]:
+        inputs = inputs[:n_samples_for_colab]
+    fc.weight.data = torch.tensor(colab(w_cpu, mask, inputs) * mask, device=device)
+    return
+
+def iap_paper(*, fc, inputs, pruning_rate):
+    device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
+    inputs = inputs.cpu().numpy()
+    w_cpu = fc.weight.data.cpu().numpy()
+    numerator = np.average(np.abs(np.einsum('ij,kj->ikj',inputs, w_cpu)), axis=0)
+    denominator = np.sum(numerator, axis=0, keepdims=True)
+    if fc.bias is not None and not isinstance(fc.bias, bool):   
+        bias = fc.bias.cpu().numpy()
+        denominator = denominator + np.expand_dims(bias, axis=1)
+
+    w_contribution = numerator / denominator
+    q = np.quantile(w_contribution, pruning_rate, overwrite_input=False)
+    mask = w_contribution > q
+    fc.weight.data = torch.tensor(w_cpu * mask, device=device)
+    return
 
 def solve(a, b):
     sol = np.linalg.lstsq(a, b, rcond=0.001)

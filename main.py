@@ -1,9 +1,13 @@
 '''
 Resnet from scrach: https://github.com/jdg105/linearly-replaceable-filter-pruning/blob/master/resnet.py
+ViT Model: https://github.com/kentaroy47/vision-transformers-cifar10/blob/main/models/simplevit.py
+ViT Model for CIFAR10: https://github.com/Jaswar/vit-cifar10/blob/main/main.py
 Solve in GPU: https://github.com/lebedov/scikit-cuda
-Original paper: https://link.springer.com/article/10.1007/s10994-024-06516-z
-Comparison 1: https://github.com/csyhhu/L-OBS/tree/master
 
+IAP Original paper: https://link.springer.com/article/10.1007/s10994-024-06516-z
+Comparison 1, L-OBS: https://github.com/csyhhu/L-OBS/tree/master
+Comparison 2, https://github.com/Akimoto-Cris/RD_PRUNE
+Comparison 3, https://github.com/mazumder-lab/CHITA/tree/main
 
 TO DO:
 - Random pruning
@@ -20,14 +24,16 @@ from datasets import *
 
 if __name__ == "__main__":
     torch.manual_seed(0)
-    model_path = "./cifar10_model.pth"
+    model_path = "./weights/cifar10_resnet20.pth"
     model = resnet20()
+    #model_path = "./weights/cifar10_vit.pth"
+    #model = vit_cifar10()
     model.optimizer = optim.Adam(model.parameters(), lr=0.001)
     model.loss = nn.CrossEntropyLoss()
     train_data, test_data = load_cifar10()
 
     if False: # Train
-        num_epochs = 1
+        num_epochs = 25
         model.train_f(train_data, test_data, num_epochs=num_epochs)
         model.save_model(epoch=num_epochs, path=model_path)
 
@@ -37,13 +43,12 @@ if __name__ == "__main__":
     if True: # Evaluate
         print("Model accuracy:", end=" ")
         model.evaluate_f(test_data)
-    exit()
 
     if True: # Prune with L1
         for p in range(1, 2, 1):
             pruning_rate = p * 0.1
             model.load_model(path=model_path)
-            model.prune(method="l1", rate=pruning_rate)
+            model.prune(method=l1, rate=pruning_rate)
             print(f"Pruning {pruning_rate*100:.1f}% with L1:", end=" ")
             model.evaluate_f(test_data)
 
@@ -53,7 +58,7 @@ if __name__ == "__main__":
             model.load_model(path=model_path)
             num_samples = 5000
             input_data, _ = get_n_inputs_from_dataloader(train_data, num_samples)
-            model.prune(method="iap", input_data=input_data, rate=pruning_rate, colab_f=colab)
+            model.prune(method=iap, input_data=input_data, rate=pruning_rate, colab_f=colab)
             print(f"Pruning {pruning_rate*100:.1f}% with colab:", end=" ")
             model.evaluate_f(test_data)
 
@@ -63,6 +68,6 @@ if __name__ == "__main__":
             model.load_model(path=model_path)
             num_samples = 5000
             input_data, _ = get_n_inputs_from_dataloader(train_data, num_samples)
-            model.prune(method="iap", input_data=input_data, rate=pruning_rate, colab_f=None)
+            model.prune(method=iap, input_data=input_data, rate=pruning_rate, colab_f=None)
             print(f"Pruning {pruning_rate*100:.1f}% with NO colab:", end=" ")
             model.evaluate_f(test_data)
