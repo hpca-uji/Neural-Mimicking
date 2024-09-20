@@ -1,6 +1,14 @@
 '''
-https://github.com/jdg105/linearly-replaceable-filter-pruning/blob/master/resnet.py
-https://github.com/lebedov/scikit-cuda
+Resnet from scrach: https://github.com/jdg105/linearly-replaceable-filter-pruning/blob/master/resnet.py
+Solve in GPU: https://github.com/lebedov/scikit-cuda
+Original paper: https://link.springer.com/article/10.1007/s10994-024-06516-z
+Comparison 1: https://github.com/csyhhu/L-OBS/tree/master
+
+
+TO DO:
+- Random pruning
+- Compare with original paper comparinsons
+- Get pruning % of all weights, size comparison
 '''
 import torch
 import torch.nn as nn
@@ -50,7 +58,7 @@ class Model(nn.Module):
             with torch.no_grad():  # Disable gradient calculation for testing
                 for data in test_data:
                     images, labels = data[0].to(device), data[1].to(device)
-                    outputs = model(images)
+                    outputs = self(images)
                     _, predicted = torch.max(outputs, 1)
                     total += labels.size(0)
                     correct += (predicted == labels).sum().item()
@@ -67,7 +75,7 @@ class Model(nn.Module):
         with torch.no_grad():  # Disable gradient calculation for testing
             for data in testloader:
                 images, labels = data[0].to(device), data[1].to(device)
-                outputs = model(images)
+                outputs = self(images)
                 _, predicted = torch.max(outputs, 1)
                 total += labels.size(0)
                 correct += (predicted == labels).sum().item()
@@ -84,7 +92,8 @@ class Model(nn.Module):
         print(f"Model saved to {path}")
 
     def load_model(self, path='model.pth'):
-        checkpoint = torch.load(path)
+        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        checkpoint = torch.load(path, map_location=torch.device(device))
         self.load_state_dict(checkpoint['model_state_dict'])
         self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
         epoch = checkpoint['epoch']
@@ -160,19 +169,81 @@ class FCPrune(nn.Module):
         return self.fc(x)
 
     def forward_with_pruning(self, x):
-        self.prune_with_weight_threshold_colab(x)
+        self.prune_with_weight_threshold_paper(x)
         global NLAYERSTOPRUNE, ACTUALLAYER
         ACTUALLAYER += 1
         #print(f"Pruned {ACTUALLAYER} out of {NLAYERSTOPRUNE}")
         return self.fc(x)
 
-    def prune_with_weight_threshold_colab(self, inputs):
-        def count_ratio(t):
-            total_ele = t.numel()
-            zero_ele = torch.sum(t == 0).item()
-            z_r = zero_ele / total_ele
-            print('zero is', z_r)
+    def count_ratio(self):
+        inputs = inputs.cpu().numpy()
+        w = self.fc.weight.data.cpu().numpy()
+        total_ele = w.numel()
+        zero_ele = torch.sum(w == 0).item()
+        if self.fc.bias is not None and not isinstance(self.fc.bias, bool):   
+            b = self.fc.bias.cpu().numpy()
+            total_ele += b.numel()
+            zero_ele += torch.sum(b == 0).item()
 
+        z_r = zero_ele / total_ele
+        print('zero is', z_r)
+
+    def prune_with_weight_threshold_colab_manel(self, inputs):
+        def solve(a, b):
+            sol = np.linalg.lstsq(a, b, rcond=0.001)
+            return sol[0]
+
+        def colab(w, mask, samples):
+            w, mask = w.T, mask.T
+            nrows, ncols = w.shape
+            nsamples, nrows = samples.shape
+            outputs = np.matmul(samples, w)
+            zeros = np.zeros((nsamples,))
+            for i in range(ncols):
+                mask_col = mask[:, i]
+                a = []
+                for j in range(nrows):
+                    if mask_col[j]:
+                        a += [np.copy(samples[:, j])]
+                a = np.array(a).transpose()
+                b = outputs[:,i]
+                if a.size < 1:
+                    continue
+                w_new = solve(a, b)
+                index_j = 0
+                for j in range(nrows):
+                    if mask_col[j]:
+                        w[j,i] = w_new[index_j]
+                        index_j += 1
+                    else:
+                        w[j,i] = 0
+            return w.T
+
+        device = torch.device('cuda' if self.fc.weight.is_cuda else 'cpu')
+        inputs = inputs.cpu().numpy()
+        w_cpu = self.fc.weight.data.cpu().numpy()
+        x_avg = np.average(np.abs(inputs), axis=0, keepdims=True)
+        w_contribution = np.abs(x_avg * w_cpu)
+        if self.fc.bias is not None and not isinstance(self.fc.bias, bool):
+            b_cpu = self.fc.bias.data.cpu().numpy()
+            w_contribution = np.concatenate((w_contribution, np.expand_dims(b_cpu, axis=1)), axis=1)
+
+        q = np.quantile(w_contribution, self.pruning_rate, overwrite_input=False)
+        mask = w_contribution > q
+        if self.fc.bias is not None and not isinstance(self.fc.bias, bool):            
+            self.fc.bias.data = torch.tensor(b_cpu * mask[:,-1], device=device)
+            mask = mask[:,:-1]
+
+        if not self.colab:
+            self.fc.weight.data = torch.tensor(w_cpu * mask, device=device)
+            return
+
+        if self.n_samples_for_colab > inputs.shape[0]:
+            inputs = inputs[:self.n_samples_for_colab]
+        self.fc.weight.data = torch.tensor(colab(w_cpu, mask, inputs) * mask, device=device)
+        return
+
+    def prune_with_weight_threshold_colab(self, inputs):
         def solve(a, b):
             sol = np.linalg.lstsq(a, b, rcond=0.001)
             return sol[0]
@@ -207,27 +278,38 @@ class FCPrune(nn.Module):
         inputs = inputs.cpu().numpy()
         x_avg = np.average(np.abs(inputs), axis=0, keepdims=True)
         w_contribution = np.abs(x_avg * self.fc.weight.data.cpu().numpy())
-        #if module.bias is not None and not isinstance(module.bias, bool):
-        #    w_contribution = np.concatenate((w_contribution, np.expand_dims(module.bias.data.cpu().numpy(), axis=0)), axis=0)
-
+        if self.fc.bias is not None and not isinstance(self.fc.bias, bool):
+            w_contribution = np.concatenate((w_contribution, np.expand_dims(self.fc.bias.data.cpu().numpy(), axis=1)), axis=1)
         q = np.quantile(w_contribution, self.pruning_rate, overwrite_input=False)
         mask = w_contribution > q
+        if self.fc.bias is not None and not isinstance(self.fc.bias, bool):            
+            self.fc.bias.data = torch.tensor(self.fc.bias.data.cpu().numpy() * mask[:,-1], device=device)
+            mask = mask[:,:-1]
+
         if not self.colab:
             self.fc.weight.data = torch.tensor(self.fc.weight.data.cpu().numpy() * mask, device=device)
             return
         if self.n_samples_for_colab > inputs.shape[0]:
             inputs = inputs[:self.n_samples_for_colab]
+
         self.fc.weight.data = torch.tensor(colab(self.fc.weight.data.cpu().numpy(), mask, inputs) * mask, device=device)
         return
 
-        #count_ratio(module.weight.data)
-        #module.weight.data = torch.tensor(module.weight.data.cpu().numpy() * mask[:-1]).cuda() 
-        # if module.bias is not None and not isinstance(module.bias, bool):
-        #     module.weight.data = torch.tensor(colab(module.weight.data.cpu().numpy(), mask[:-1], inputs.cpu().numpy()) * mask[:-1])
-        #     module.bias.data = torch.tensor(module.bias.data.cpu().numpy() * mask[-1])
-        # else:
-        #    module.weight.data = torch.tensor(colab(module.weight.data.cpu().numpy(), mask[:], inputs) * mask[:]).to(device)
-        #count_ratio(module.weight.data)
+    def prune_with_weight_threshold_paper(self, inputs):
+        device = torch.device('cuda' if self.fc.weight.is_cuda else 'cpu')
+        inputs = inputs.cpu().numpy()
+        w_cpu = self.fc.weight.data.cpu().numpy()
+        numerator = np.average(np.abs(np.einsum('ij,kj->ikj',inputs, w_cpu)), axis=0)
+        denominator = np.sum(numerator, axis=0, keepdims=True)
+        if self.fc.bias is not None and not isinstance(self.fc.bias, bool):   
+            bias = self.fc.bias.cpu().numpy()
+            denominator = denominator + np.expand_dims(bias, axis=1)
+
+        w_contribution = numerator / denominator
+        q = np.quantile(w_contribution, self.pruning_rate, overwrite_input=False)
+        mask = w_contribution > q
+        self.fc.weight.data = torch.tensor(w_cpu * mask, device=device)
+        return
 
 class Conv2dIm2Col(nn.Module):
     def __init__(self, in_planes, planes, kernel_size=3, stride=1, padding=1, bias=False):
@@ -382,11 +464,8 @@ def data_load():
     return trainloader, testloader
 
 
-
-   
-
-
 if __name__ == "__main__":
+    torch.manual_seed(0)
     model_path = "./cifar10_model.pth"
     model = resnet20()
     model.optimizer = optim.Adam(model.parameters(), lr=0.001)
@@ -394,15 +473,15 @@ if __name__ == "__main__":
     train_data, test_data = data_load()
     #test_forward(model)
 
-    if False: # Train
-        num_epochs = 25
+    if True: # Train
+        num_epochs = 1
         model.train_f(train_data, test_data, num_epochs=num_epochs)
         model.save_model(epoch=num_epochs, path=model_path)
 
     if True: # Load weights
         model.load_model(path=model_path)
 
-    if False: # Evaluate
+    if True: # Evaluate
         print("Model accuracy:", end=" ")
         model.evaluate_f(test_data)
 
@@ -414,11 +493,11 @@ if __name__ == "__main__":
             print(f"Pruning {pruning_rate*100:.1f}% with L1:", end=" ")
             model.evaluate_f(test_data)
 
-    if True: # Prune with colab
-        for p in range(1, 2, 1):
+    if False: # Prune with colab
+        for p in range(1, 9, 1):
             pruning_rate = p * 0.1
             model.load_model(path=model_path)
-            num_samples = 5
+            num_samples = 5000
             input_data, _ = get_n_samples_from_dataloader(train_data, num_samples)
             model.prune(input_data, rate=pruning_rate, colab=True)
             print(f"Pruning {pruning_rate*100:.1f}% with colab:", end=" ")
