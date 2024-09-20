@@ -20,15 +20,15 @@ use_cuda = torch.cuda.is_available()
 #traindir = '/home/shangyu/imagenet-train'
 #valdir = '/home/shangyu/imagenet-val'
 pruned_weight_root = './ResNet20/pruned_weight'
-pruned_parameter_root = './ResNet20/pruned_param'
-if not os.path.exists(pruned_parameter_root):
-    os.makedirs(pruned_parameter_root)
+#pruned_parameter_root = './ResNet20/pruned_param'
+#if not os.path.exists(pruned_parameter_root):
+#    os.makedirs(pruned_parameter_root)
 pretrain_model_path = './weights/cifar10_model_conv.pth'
 n_validate_batch = 100 # Number of batches used for validation
 validate_batch_size = 50 # Batch size of validation
 adjust_batch_size = 128
 n_adjust_batch = 500
-CR = 90 # Compression rate for all layers
+CR = 80 # Compression rate for all layers
 # -------------------------------------------- User Config ------------------------------------
 net = resnet20()
 net = torch.nn.DataParallel(net, device_ids=range(torch.cuda.device_count()))
