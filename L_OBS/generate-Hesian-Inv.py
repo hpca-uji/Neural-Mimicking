@@ -19,10 +19,10 @@ use_cuda = torch.cuda.is_available()
 os.environ["CUDA_VISIBLE_DEVICES"] = "1"
 # Parameters and path to specify
 hessian_batch_size = 2
-hessian_inv_save_root = './ResNet20/hessian_inv'
+hessian_inv_save_root = './ResNet20/hessian_inv_400'
 if not os.path.exists(hessian_inv_save_root):
     os.makedirs(hessian_inv_save_root)
-hessian_save_root = './ResNet20/hessian'
+hessian_save_root = './ResNet20/hessian_400'
 if not os.path.exists(hessian_save_root):
     os.makedirs(hessian_save_root)
 pretrain_model_path = './weights/cifar10_model_conv.pth'
@@ -55,12 +55,25 @@ def convert_cp_names(ckpt):
 
 # Generate Hessian
 print('==> Preparing data..')
-normalize = transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+#normalize = transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
 
+transform = transforms.Compose([
+        transforms.RandomHorizontalFlip(),  # Data augmentation
+        transforms.RandomCrop(32, padding=4),  # Data augmentation
+        transforms.ToTensor(),  # Convert images to PyTorch tensors
+        transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))  # Normalize to [-1, 1]
+    ])
+
+'''
 hessian_loader = torch.utils.data.DataLoader(
                 datasets.CIFAR10(root='./cifar10', train=True, transform=transforms.Compose([
                         transforms.RandomHorizontalFlip(), transforms.RandomCrop(32, 4),
                         transforms.ToTensor(), normalize]), download=True),
+                batch_size=hessian_batch_size, shuffle=True)
+'''
+
+hessian_loader = torch.utils.data.DataLoader(
+                datasets.CIFAR10(root='./cifar10', train=True, transform=transform, download=True),
                 batch_size=hessian_batch_size, shuffle=True)
 #torch.utils.data.DataLoader(trainDataset, batch_size = hessian_batch_size, shuffle=True)
 
@@ -80,7 +93,7 @@ for layer_name in layer_name_list:
     if 'linear' in layer_name:
         hessian = generate_hessian(net = net, trainloader = hessian_loader, \
                     layer_name = layer_name, layer_type = 'F', \
-                    n_batch_used = 100,
+                    n_batch_used = 200,
                     batch_size = hessian_batch_size)
     else:
         hessian = generate_hessian(net = net, trainloader = hessian_loader, \
