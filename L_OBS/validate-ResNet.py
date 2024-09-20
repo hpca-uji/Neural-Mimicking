@@ -28,7 +28,7 @@ n_validate_batch = 100 # Number of batches used for validation
 validate_batch_size = 50 # Batch size of validation
 adjust_batch_size = 128
 n_adjust_batch = 500
-CR = 75 # Compression rate for all layers
+CR = 90 # Compression rate for all layers
 # -------------------------------------------- User Config ------------------------------------
 net = resnet20()
 net = torch.nn.DataParallel(net, device_ids=range(torch.cuda.device_count()))
@@ -50,7 +50,7 @@ total_nnz = 0
 total_nelements = 0
 n_weight_used = 0
 n_total_weight = len(os.listdir('%s/CR_%d' %(pruned_weight_root, CR)))
-'''
+
 for layer_name in param.keys():
 
     if not os.path.exists('%s/CR_%d/%s.npy' %(pruned_weight_root, CR, layer_name)):
@@ -70,11 +70,11 @@ for layer_name in param.keys():
     param['%s' %layer_name] = torch.FloatTensor(pruned_weight)
     
     n_weight_used += 1
-'''
+
 # assert(n_weight_used == n_total_weight)
-#print ('Prune weights used: %d/%d' %(n_weight_used, n_total_weight))
-#overall_CR = float(total_nnz) / float(total_nelements)
-#print ('Overall pruning rate (nnz/total): %f' %overall_CR)
+print ('Prune weights used: %d/%d' %(n_weight_used, n_total_weight))
+overall_CR = float(total_nnz) / float(total_nelements)
+print ('Overall pruning rate (nnz/total): %f' %overall_CR)
 net.load_state_dict(param)
 
 if use_cuda:
@@ -108,7 +108,7 @@ val_loader = torch.utils.data.DataLoader(
 '''
 
 val_loader = torch.utils.data.DataLoader(
-                datasets.CIFAR10(root='./cifar10', train=False, transform=transform),
+                datasets.CIFAR10(root='./cifar10', train=False, transform=transform, download=True),
                 batch_size=validate_batch_size, shuffle=False)
 
 #print ('[%s] Begin adjust finish' %(datetime.now()))
