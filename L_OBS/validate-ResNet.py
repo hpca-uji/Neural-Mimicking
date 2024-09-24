@@ -84,8 +84,8 @@ if use_cuda:
 
 # Load training dataset for mean/var adjust
 print('==> Preparing data..')
-#normalize = transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
-
+normalize = transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+'''
 transform = transforms.Compose([
         transforms.RandomHorizontalFlip(),  # Data augmentation
         transforms.RandomCrop(32, padding=4),  # Data augmentation
@@ -94,23 +94,24 @@ transform = transforms.Compose([
     ])
 
 '''
+'''
 train_loader = torch.utils.data.DataLoader(
 		datasets.CIFAR10(root='./cifar10', train=True, transform=transforms.Compose([
 			transforms.RandomHorizontalFlip(), transforms.RandomCrop(32, 4),
 			transforms.ToTensor(), normalize]), download=True),
 		batch_size=adjust_batch_size, shuffle=True)
 '''
-'''
+
 val_loader = torch.utils.data.DataLoader(
 		datasets.CIFAR10(root='./cifar10', train=False, transform=transforms.Compose([
 			transforms.ToTensor(),normalize])),
 		batch_size=validate_batch_size, shuffle=False)
-'''
 
+'''
 val_loader = torch.utils.data.DataLoader(
                 datasets.CIFAR10(root='./cifar10', train=False, transform=transform, download=True),
                 batch_size=validate_batch_size, shuffle=False)
-
+'''
 #print ('[%s] Begin adjust finish' %(datetime.now()))
 #adjust_mean_var(net, train_loader, None, n_adjust_batch, use_cuda)
 #print ('[%s] Adjust finish. Now saving parameters' %(datetime.now()))
