@@ -135,22 +135,29 @@ def colab(w, mask, samples):
     zeros = np.zeros((nsamples,))
     for i in range(ncols):
         mask_col = mask[:, i]
-        a = np.copy(samples)
+        a = [] #np.copy(samples)
         b = []
         for j in range(nrows):
             if not mask_col[j]:
-                b += [np.copy(a[:, j])]
-                a[:, j] = zeros
+                b += [np.copy(samples[:, j])]
+                #a[:, j] = zeros
+            else:
+                a += [np.copy(samples[:, j])]
+        a = np.array(a).transpose()
         b = np.array(b).transpose()
         if b.size < 1:
             continue
+        #print(a.shape, b.shape)
         alpha = solve(a, b)
         index_j = 0
         for j in range(nrows):
             if not mask_col[j]:
+                alpha_index = 0
                 for k in range(nrows):
                     if mask_col[k]:
-                        w[k, i] += alpha[k, index_j] * w[j, i]
+                        w[k, i] += alpha[alpha_index, index_j] * w[j, i]
+                        alpha_index += 1
+
                 index_j += 1
     return w.T
 
