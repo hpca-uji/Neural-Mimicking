@@ -24,18 +24,22 @@ from datasets import *
 
 if __name__ == "__main__":
     torch.manual_seed(0)
-    model_path = "./weights/cifar10_resnet20.pth"
-    model = resnet20()
-    #model_path = "./weights/cifar10_vit.pth"
-    #model = vit_cifar10()
-    model.optimizer = optim.Adam(model.parameters(), lr=0.001)
-    model.loss = nn.CrossEntropyLoss()
-    train_data, test_data = load_cifar10()
+    # model_path = "./weights/cifar10_resnet20.pth"
+    # model = resnet20()
+    model_path = "./weights/cifar10_vit.pth"
+    model = vit_cifar10()
+    num_epochs = 150
 
-    if False: # Train
-        num_epochs = 25
+    model.optimizer = optim.Adam(model.parameters(), lr=0.0003, betas=(0.9,0.999)) #, weight_decay=5e-5)
+    model.lr_scheduler = get_lr_scheduler(model.optimizer, num_epochs, warmup=10)
+    model.loss = nn.CrossEntropyLoss()
+
+    train_data, test_data = load_cifar10(batch_size=128)
+
+    if True: # Train
         model.train_f(train_data, test_data, num_epochs=num_epochs)
         model.save_model(epoch=num_epochs, path=model_path)
+        exit()
 
     if True: # Load weights
         model.load_model(path=model_path)
@@ -49,25 +53,27 @@ if __name__ == "__main__":
             pruning_rate = p * 0.1
             model.load_model(path=model_path)
             model.prune(method=l1, rate=pruning_rate)
-            print(f"Pruning {pruning_rate*100:.1f}% with L1:", end=" ")
-            model.evaluate_f(test_data)
-
-    if True: # Prune with colab
-        for p in range(1, 2, 1):
-            pruning_rate = p * 0.1
-            model.load_model(path=model_path)
-            num_samples = 5000
-            input_data, _ = get_n_inputs_from_dataloader(train_data, num_samples)
-            model.prune(method=iap, input_data=input_data, rate=pruning_rate, colab_f=colab)
-            print(f"Pruning {pruning_rate*100:.1f}% with colab:", end=" ")
+            print(f"Pruning {model.check_pruning_rate()*100:.1f}% with L1:", end=" ")
             model.evaluate_f(test_data)
 
     if True: # Prune with NO colab
         for p in range(1, 2, 1):
             pruning_rate = p * 0.1
+            method_f = iap
             model.load_model(path=model_path)
             num_samples = 5000
             input_data, _ = get_n_inputs_from_dataloader(train_data, num_samples)
-            model.prune(method=iap, input_data=input_data, rate=pruning_rate, colab_f=None)
-            print(f"Pruning {pruning_rate*100:.1f}% with NO colab:", end=" ")
+            model.prune(method=method_f, input_data=input_data, rate=pruning_rate, colab_f=None, n_samples_for_colab=2)
+            print(f"Pruning {model.check_pruning_rate()*100:.1f}% with {method_f.__name__} + NO colab:", end=" ")
+            model.evaluate_f(test_data)
+
+    if True: # Prune with colab
+        for p in range(1, 9, 1):
+            pruning_rate = p * 0.1
+            method_f, colab_f = iap
+            model.load_model(path=model_path)
+            num_samples = 5000
+            input_data, _ = get_n_inputs_from_dataloader(train_data, num_samples)
+            model.prune(method=iap, input_data=input_data, rate=pruning_rate, colab_f=colab_manel, n_samples_for_colab=50)
+            print(f"Pruning {model.check_pruning_rate()*100:.1f}% with {method_f.__name__} + {colab_f.__name__}:", end=" ")
             model.evaluate_f(test_data)

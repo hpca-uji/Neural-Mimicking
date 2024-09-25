@@ -37,9 +37,7 @@ class FCPrune(nn.Module):
         return self.fc(x)
 
     def prune_l1(self, rate=0.5):
-        """Prune weights by zeroing out those below the threshold."""
-        prune.l1_unstructured(self.fc, name='weight', amount=rate)
-        prune.remove(self.fc, 'weight')
+        l1(fc=self.fc, pruning_rate=rate)
 
     def count_ratio(self):
         inputs = inputs.cpu().numpy()
@@ -79,39 +77,58 @@ class PruningModel(Model):
         for fc in self.fc_layers:
             fc.make_noprunable()
 
-def l1():
-    # Name holder
-    pass
+    def check_pruning_rate(self):
+        zeros = 0
+        total = 0
+        for param in self.parameters():
+            if param is not None:
+                numel = param.numel() 
+                zeros += numel - param.nonzero().size(0)
+                total += numel
+        if total > 0:
+            zeros = zeros / total
+        return zeros
+
+def l1(*, fc, pruning_rate):
+    """Prune weights by zeroing out those below the threshold."""
+    prune.l1_unstructured(fc, name='weight', amount=pruning_rate)
+    prune.remove(fc, 'weight')
 
 def iap(*, fc, inputs, pruning_rate, colab, n_samples_for_colab):
     device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
     inputs = inputs.cpu().numpy()
     w_cpu = fc.weight.data.cpu().numpy()
+    if len(inputs.shape) > 2:
+        inputs = inputs.reshape((-1,inputs.shape[-1]))
     x_avg = np.average(np.abs(inputs), axis=0, keepdims=True)
     w_contribution = np.abs(x_avg * w_cpu)
     if fc.bias is not None and not isinstance(fc.bias, bool):
         b_cpu = fc.bias.data.cpu().numpy()
         w_contribution = np.concatenate((w_contribution, np.expand_dims(b_cpu, axis=1)), axis=1)
 
-    q = np.quantile(w_contribution, pruning_rate, overwrite_input=False)
-    mask = w_contribution > q
+    mask = exact_rate(w_contribution, pruning_rate)
     if fc.bias is not None and not isinstance(fc.bias, bool):            
         fc.bias.data = torch.tensor(b_cpu * mask[:,-1], device=device)
         mask = mask[:,:-1]
 
     if colab is None:
-        fc.weight.data = torch.tensor(w_cpu * mask, device=device)
+        w_cpu = w_cpu * mask
+        fc.weight.data = torch.tensor(w_cpu, device=device)
         return
 
     if n_samples_for_colab > inputs.shape[0]:
         inputs = inputs[:n_samples_for_colab]
-    fc.weight.data = torch.tensor(colab(w_cpu, mask, inputs) * mask, device=device)
+
+    w_cpu = colab(w_cpu, mask, inputs, device=device) * mask
+    fc.weight.data = torch.tensor(w_cpu, device=device)
     return
 
-def iap_paper(*, fc, inputs, pruning_rate):
+def iap_paper(*, fc, inputs, pruning_rate, colab, n_samples_for_colab):
     device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
     inputs = inputs.cpu().numpy()
     w_cpu = fc.weight.data.cpu().numpy()
+    if len(inputs.shape) > 2:
+        inputs = inputs.reshape((-1,inputs.shape[-1]))
     numerator = np.average(np.abs(np.einsum('ij,kj->ikj',inputs, w_cpu)), axis=0)
     denominator = np.sum(numerator, axis=0, keepdims=True)
     if fc.bias is not None and not isinstance(fc.bias, bool):   
@@ -119,36 +136,42 @@ def iap_paper(*, fc, inputs, pruning_rate):
         denominator = denominator + np.expand_dims(bias, axis=1)
 
     w_contribution = numerator / denominator
-    q = np.quantile(w_contribution, pruning_rate, overwrite_input=False)
-    mask = w_contribution > q
-    fc.weight.data = torch.tensor(w_cpu * mask, device=device)
+    mask = exact_rate(w_contribution, pruning_rate)
+
+    if colab is None:
+        w_cpu = w_cpu * mask
+        fc.weight.data = torch.tensor(w_cpu, device=device)
+        return
+    
+    if n_samples_for_colab > inputs.shape[0]:
+        inputs = inputs[:n_samples_for_colab]
+
+    w_cpu = colab(w_cpu, mask, inputs) * mask
+    fc.weight.data = torch.tensor(w_cpu, device=device)
+
     return
 
-def solve(a, b):
+def solve(a, b, device=None):
+    if device.type == "cuda":
+        sol = torch.linalg.lstsq(torch.tensor(a, device=device), torch.tensor(b, device=device), rcond=0.001)[0]
+        return sol.cpu().detach().numpy()
     sol = np.linalg.lstsq(a, b, rcond=0.001)
     return sol[0]
 
-def colab(w, mask, samples):
+def colab(w, mask, samples, device="cpu"):
     w, mask = w.T, mask.T
     nrows, ncols = w.shape
     nsamples, nrows = samples.shape
-    zeros = np.zeros((nsamples,))
     for i in range(ncols):
         mask_col = mask[:, i]
-        a = [] #np.copy(samples)
-        b = []
-        for j in range(nrows):
-            if not mask_col[j]:
-                b += [np.copy(samples[:, j])]
-                #a[:, j] = zeros
-            else:
-                a += [np.copy(samples[:, j])]
-        a = np.array(a).transpose()
-        b = np.array(b).transpose()
+        a = np.copy(samples[:, mask_col[:]])
+        b = np.copy(samples[:, not mask_col[:]])
+        a = a.transpose()
+        b = b.transpose()
         if b.size < 1:
             continue
         #print(a.shape, b.shape)
-        alpha = solve(a, b)
+        alpha = solve(a, b, device=device)
         index_j = 0
         for j in range(nrows):
             if not mask_col[j]:
@@ -161,22 +184,18 @@ def colab(w, mask, samples):
                 index_j += 1
     return w.T
 
-def colab_manel(w, mask, samples):
+def colab_manel(w, mask, samples, device="cpu"):
     w, mask = w.T, mask.T
     nrows, ncols = w.shape
     nsamples, nrows = samples.shape
     outputs = np.matmul(samples, w)
     for i in range(ncols):
         mask_col = mask[:, i]
-        a = []
-        for j in range(nrows):
-            if mask_col[j]:
-                a += [np.copy(samples[:, j])]
-        a = np.array(a).transpose()
+        a = np.copy(samples[:, mask_col[:]]).transpose()
         b = outputs[:,i]
         if a.size < 1:
             continue
-        w_new = solve(a, b)
+        w_new = solve(a, b, device=device)
         index_j = 0
         for j in range(nrows):
             if mask_col[j]:
@@ -185,3 +204,16 @@ def colab_manel(w, mask, samples):
             else:
                 w[j,i] = 0
     return w.T
+
+def exact_rate(w, pruning_rate):
+    q = np.quantile(w, pruning_rate, overwrite_input=False)
+    mask_low = w >= q
+    mask_high = w > q
+    mask_equals = mask_low ^ mask_high
+    n_equals = np.count_nonzero(mask_equals)
+    if (n_equals / w.size) > 0.05:
+        remaining_percentage = (pruning_rate * w.size - w.size + np.count_nonzero(mask_low)) / n_equals
+        mask_random = np.random.rand(*w.shape) < remaining_percentage
+        mask_equals = mask_equals * mask_random
+        mask_high = mask_low * (mask_equals - 1)
+    return mask_high

@@ -8,6 +8,8 @@ class Model(nn.Module):
     def train_f(self, train_data, test_data, num_epochs=10):
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
         self.to(device)
+        print("Training...")
+        best_testacc = 0
 
         # Step 4: Training Loop
         for epoch in range(num_epochs):  # Loop over the dataset multiple times
@@ -21,11 +23,12 @@ class Model(nn.Module):
                 outputs = self(inputs)
                 loss = self.loss(outputs, labels)
                 loss.backward()
+                nn.utils.clip_grad_norm_(self.parameters(), 1)
                 self.optimizer.step()
                 
                 running_loss += loss.item()
                 if i % 100 == 99:  # Print every 100 mini-batches
-                    print(f'Epoch [{epoch + 1}/{num_epochs}], Step [{i + 1}/{len(train_data)}], Loss: {running_loss / 100:.4f}', flush=True)
+                    print(f'\rEpoch [{epoch + 1}/{num_epochs}], Step [{i + 1}/{len(train_data)}], Loss: {running_loss / 100:.4f}', flush=True, end="")
                     running_loss = 0.0
 
             # Evaluate
@@ -39,7 +42,13 @@ class Model(nn.Module):
                     _, predicted = torch.max(outputs, 1)
                     total += labels.size(0)
                     correct += (predicted == labels).sum().item()
-            print(f'Epoch [{epoch + 1}/{num_epochs}], Test Accuracy: {100 * correct / total:.2f}%', flush=True)
+            acc = 100 * correct / total
+            if acc > best_testacc:
+                best_testacc = acc
+            print(f'\rEpoch [{epoch + 1}/{num_epochs}], Test Acc.: {acc:.2f}%, Best Acc.: {best_testacc:.2f}', flush=True)
+
+            if hasattr(self, "lr_scheduler"):
+                self.lr_scheduler.step()
 
         print('Finished Training')
 
@@ -57,7 +66,7 @@ class Model(nn.Module):
                 total += labels.size(0)
                 correct += (predicted == labels).sum().item()
 
-        print(f'Accuracy on 10,000 test images: {100 * correct / total:.2f}%')
+        print(f'Acc. on test: {100 * correct / total:.3f}%')
 
     def save_model(self, epoch, path='model.pth', verbose=True):
         state = {
@@ -97,3 +106,16 @@ def flatten_list(S):
     if isinstance(S[0], list):
         return flatten_list(S[0]) + flatten_list(S[1:])
     return S[:1] + flatten_list(S[1:])
+
+def get_lr_scheduler(optimizer, epochs, warmup):
+    warmup_scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer,
+                                                         lr_lambda=lambda ep: (ep + 1) / warmup,
+                                                         verbose=True)
+    cosine_scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer,
+                                                                  T_max=epochs,
+                                                                  verbose=True)
+    lr_scheduler = torch.optim.lr_scheduler.SequentialLR(optimizer,
+                                                         schedulers=[warmup_scheduler, cosine_scheduler],
+                                                         milestones=[warmup],
+                                                         verbose=True)
+    return lr_scheduler
