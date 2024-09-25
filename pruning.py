@@ -155,7 +155,7 @@ def solve(a, b, device=None):
     if device.type == "cuda":
         sol = torch.linalg.lstsq(torch.tensor(a, device=device), torch.tensor(b, device=device), rcond=0.001)[0]
         return sol.cpu().detach().numpy()
-    sol = np.linalg.lstsq(a, b, rcond=0.001)
+    sol = np.linalg.lstsq(a.T, b, rcond=0.001)
     return sol[0]
 
 def colab(w, mask, samples, device="cpu"):
@@ -165,12 +165,9 @@ def colab(w, mask, samples, device="cpu"):
     for i in range(ncols):
         mask_col = mask[:, i]
         a = np.copy(samples[:, mask_col[:]])
-        b = np.copy(samples[:, not mask_col[:]])
-        a = a.transpose()
-        b = b.transpose()
+        b = np.copy(samples[:, mask_col[:]==0])
         if b.size < 1:
             continue
-        #print(a.shape, b.shape)
         alpha = solve(a, b, device=device)
         index_j = 0
         for j in range(nrows):
@@ -191,7 +188,7 @@ def colab_manel(w, mask, samples, device="cpu"):
     outputs = np.matmul(samples, w)
     for i in range(ncols):
         mask_col = mask[:, i]
-        a = np.copy(samples[:, mask_col[:]]).transpose()
+        a = np.copy(samples[:, mask_col[:]])
         b = outputs[:,i]
         if a.size < 1:
             continue
