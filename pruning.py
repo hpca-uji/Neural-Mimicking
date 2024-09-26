@@ -30,10 +30,16 @@ class FCPrune(nn.Module):
 
     def forward_default(self, x):
         return self.fc(x)
+    
+    def forward_first_pass(self, x):
+        self.output = torch.matmul(x, self.fc.weight.transpose(0,1))
+        if self.fc.bias is not None and not isinstance(self.fc.bias, bool):  
+            return self.output + self.fc.bias
+        return self.output
 
     def forward_with_pruning(self, x):
-        self.pruning_method(fc=self.fc, inputs=x, pruning_rate=self.pruning_rate,
-                            colab=self.colab, n_samples_for_colab=self.n_samples_for_colab)
+        self.pruning_method(fc=self.fc, inputs=x, outputs=self.output, pruning_rate=self.pruning_rate,
+                            colab_f=self.colab, n_samples_for_colab=self.n_samples_for_colab)
         return self.fc(x)
 
     def prune_without_input(self, method, rate=0.5):
@@ -63,14 +69,21 @@ class PruningModel(Model):
                 fc.prune_without_input(method=method, rate=rate)
             return
             
-        for fc in self.fc_layers:
-            fc.make_prunable(method, rate=rate, colab_f=colab_f, n_samples_for_colab=n_samples_for_colab)
-
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
         self.to(device)
         input_data = input_data.to(device)
+
         self.eval()
         with torch.no_grad():
+            for fc in self.fc_layers:
+                fc.forward = fc.forward_first_pass
+            if n_samples_for_colab < input_data.shape[0]:
+                self.forward(input_data[:n_samples_for_colab])
+            else:
+                self.forward(input_data)
+            for fc in self.fc_layers:
+                fc.make_prunable(method, rate=rate, colab_f=colab_f, n_samples_for_colab=n_samples_for_colab)
+                #fc.outputs = None
             self.forward(input_data)
 
         self.train()
@@ -97,12 +110,19 @@ def random(*, fc, pruning_rate):
     prune.random_structured(fc, name='weight', amount=pruning_rate)
     prune.remove(fc, 'weight')
 
-def iap(*, fc, inputs, pruning_rate, colab, n_samples_for_colab):
+def iap(*, fc, inputs, outputs=None, pruning_rate=0.1, colab_f=None, n_samples_for_colab=50):
     device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
     inputs = inputs.cpu().numpy()
     w_cpu = fc.weight.data.cpu().numpy()
+
+    if colab_f is not None:
+        if n_samples_for_colab < inputs.shape[0]:
+            inputs_for_colab = np.copy(inputs[:n_samples_for_colab])
+        else:
+            inputs_for_colab = np.copy(inputs)
     if len(inputs.shape) > 2:
         inputs = inputs.reshape((-1,inputs.shape[-1]))
+
     x_avg = np.average(np.abs(inputs), axis=0, keepdims=True)
     w_contribution = np.abs(x_avg * w_cpu)
     if fc.bias is not None and not isinstance(fc.bias, bool):
@@ -114,24 +134,31 @@ def iap(*, fc, inputs, pruning_rate, colab, n_samples_for_colab):
         fc.bias.data = torch.tensor(b_cpu * mask[:,-1], device=device)
         mask = mask[:,:-1]
 
-    if colab is None:
+    if colab_f is None:
         w_cpu = w_cpu * mask
         fc.weight.data = torch.tensor(w_cpu, device=device)
         return
 
-    if n_samples_for_colab > inputs.shape[0]:
-        inputs = inputs[:n_samples_for_colab]
-
-    w_cpu = colab(w_cpu, mask, inputs, device=device) * mask
+    if len(inputs_for_colab.shape) > 2:
+        inputs_for_colab = inputs_for_colab.reshape((-1,inputs_for_colab.shape[-1]))
+        outputs = outputs.reshape((-1,outputs.shape[-1]))
+    w_cpu = colab_f(w_cpu, mask, inputs_for_colab, outputs, device=device) * mask
     fc.weight.data = torch.tensor(w_cpu, device=device)
     return
 
-def iap_paper(*, fc, inputs, pruning_rate, colab, n_samples_for_colab):
+def iap_paper(*, fc, inputs, outputs=None, pruning_rate=0.1, colab_f=None, n_samples_for_colab=50):
     device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
     inputs = inputs.cpu().numpy()
     w_cpu = fc.weight.data.cpu().numpy()
+
+    if colab_f is not None:
+        if n_samples_for_colab < inputs.shape[0]:
+            inputs_for_colab = np.copy(inputs[:n_samples_for_colab])
+        else:
+            inputs_for_colab = np.copy(inputs)
     if len(inputs.shape) > 2:
         inputs = inputs.reshape((-1,inputs.shape[-1]))
+
     numerator = np.average(np.abs(np.einsum('ij,kj->ikj',inputs, w_cpu)), axis=0)
     denominator = np.sum(numerator, axis=0, keepdims=True)
     if fc.bias is not None and not isinstance(fc.bias, bool):   
@@ -141,17 +168,16 @@ def iap_paper(*, fc, inputs, pruning_rate, colab, n_samples_for_colab):
     w_contribution = numerator / denominator
     mask = exact_rate(w_contribution, pruning_rate)
 
-    if colab is None:
+    if colab_f is None:
         w_cpu = w_cpu * mask
         fc.weight.data = torch.tensor(w_cpu, device=device)
         return
     
-    if n_samples_for_colab > inputs.shape[0]:
-        inputs = inputs[:n_samples_for_colab]
-
-    w_cpu = colab(w_cpu, mask, inputs, device=device) * mask
+    if len(inputs_for_colab.shape) > 2:
+        inputs_for_colab = inputs_for_colab.reshape((-1,inputs_for_colab.shape[-1]))
+        outputs = outputs.reshape((-1,outputs.shape[-1]))
+    w_cpu = colab_f(w_cpu, mask, inputs_for_colab, outputs, device=device) * mask
     fc.weight.data = torch.tensor(w_cpu, device=device)
-
     return
 
 def solve(a, b, device=None):
@@ -163,7 +189,7 @@ def solve(a, b, device=None):
     sol = np.linalg.lstsq(a.T, b, rcond=0.001)
     return sol[0]
 
-def colab(w, mask, samples, device="cpu"):
+def colab(w, mask, samples, outputs=None, device="cpu"):
     w, mask = w.T, mask.T
     nrows, ncols = w.shape
     nsamples, nrows = samples.shape
@@ -186,11 +212,12 @@ def colab(w, mask, samples, device="cpu"):
                 index_j += 1
     return w.T
 
-def colab_manel(w, mask, samples, device="cpu"):
+def colab_manel(w, mask, samples, outputs, device="cpu"):
     w, mask = w.T, mask.T
     nrows, ncols = w.shape
     nsamples, nrows = samples.shape
-    outputs = np.matmul(samples, w)
+    if outputs is None:
+        outputs = np.matmul(samples, w)
     for i in range(ncols):
         mask_col = mask[:, i]
         a = np.copy(samples[:, mask_col[:]])

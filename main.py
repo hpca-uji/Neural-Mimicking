@@ -9,6 +9,10 @@ Comparison 1, L-OBS: https://github.com/csyhhu/L-OBS/tree/master
 Comparison 2, https://github.com/Akimoto-Cris/RD_PRUNE
 Comparison 3, https://github.com/mazumder-lab/CHITA/tree/main
 
+Conference:
+https://mlsys.org/Conferences/2025/CallForPapers
+https://iclr.cc/Conferences/2025/CallForPapers
+
 TO DO:
 - Random pruning
 - Compare with original paper comparinsons
@@ -34,21 +38,24 @@ if __name__ == "__main__":
     model.lr_scheduler = get_lr_scheduler(model.optimizer, num_epochs, warmup=10)
     model.loss = nn.CrossEntropyLoss()
 
+    #model.summary((3,32,32))
+    #exit()
+
     train_data, test_data = load_cifar10(batch_size=128)
 
-    if True: # Train
+    if False: # Train
         model.train_f(train_data, test_data, num_epochs=num_epochs)
         model.save_model(epoch=num_epochs, path=model_path)
         exit()
 
-    if True: # Load weights
+    if False: # Load weights
         model.load_model(path=model_path)
 
-    if True: # Evaluate
+    if False: # Evaluate
         print("Model accuracy:", end=" ")
         model.evaluate_f(test_data)
 
-    if True: # Prune with L1
+    if False: # Prune with L1
         for p in range(1, 2, 1):
             pruning_rate = p * 0.1
             model.load_model(path=model_path)
@@ -56,7 +63,7 @@ if __name__ == "__main__":
             print(f"Pruning {model.check_pruning_rate()*100:.1f}% with L1:", end=" ")
             model.evaluate_f(test_data)
 
-    if True: # Prune with NO colab
+    if False: # Prune with NO colab
         for p in range(1, 2, 1):
             pruning_rate = p * 0.1
             method_f = iap
@@ -70,10 +77,10 @@ if __name__ == "__main__":
     if True: # Prune with colab
         for p in range(1, 9, 1):
             pruning_rate = p * 0.1
-            method_f, colab_f = iap
+            method_f, colab_f = iap, colab_manel
             model.load_model(path=model_path)
             num_samples = 5000
             input_data, _ = get_n_inputs_from_dataloader(train_data, num_samples)
-            model.prune(method=iap, input_data=input_data, rate=pruning_rate, colab_f=colab_manel, n_samples_for_colab=50)
+            model.prune(method=iap, input_data=input_data, rate=pruning_rate, colab_f=colab_manel, n_samples_for_colab=500)
             print(f"Pruning {model.check_pruning_rate()*100:.1f}% with {method_f.__name__} + {colab_f.__name__}:", end=" ")
             model.evaluate_f(test_data)
