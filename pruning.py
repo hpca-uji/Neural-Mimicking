@@ -36,8 +36,8 @@ class FCPrune(nn.Module):
                             colab=self.colab, n_samples_for_colab=self.n_samples_for_colab)
         return self.fc(x)
 
-    def prune_l1(self, rate=0.5):
-        l1(fc=self.fc, pruning_rate=rate)
+    def prune_without_input(self, method, rate=0.5):
+        method(fc=self.fc, pruning_rate=rate)
 
     def count_ratio(self):
         inputs = inputs.cpu().numpy()
@@ -58,9 +58,9 @@ class PruningModel(Model):
         self.fc_layers = []
 
     def prune(self, method, rate=0.5, input_data=None, colab_f="", n_samples_for_colab=5000):
-        if method == l1:
+        if method == l1 or method == random:
             for fc in self.fc_layers:
-                fc.prune_l1(rate=rate)
+                fc.prune_without_input(method=method, rate=rate)
             return
             
         for fc in self.fc_layers:
@@ -90,8 +90,11 @@ class PruningModel(Model):
         return zeros
 
 def l1(*, fc, pruning_rate):
-    """Prune weights by zeroing out those below the threshold."""
     prune.l1_unstructured(fc, name='weight', amount=pruning_rate)
+    prune.remove(fc, 'weight')
+
+def random(*, fc, pruning_rate):
+    prune.random_structured(fc, name='weight', amount=pruning_rate)
     prune.remove(fc, 'weight')
 
 def iap(*, fc, inputs, pruning_rate, colab, n_samples_for_colab):
@@ -146,12 +149,14 @@ def iap_paper(*, fc, inputs, pruning_rate, colab, n_samples_for_colab):
     if n_samples_for_colab > inputs.shape[0]:
         inputs = inputs[:n_samples_for_colab]
 
-    w_cpu = colab(w_cpu, mask, inputs) * mask
+    w_cpu = colab(w_cpu, mask, inputs, device=device) * mask
     fc.weight.data = torch.tensor(w_cpu, device=device)
 
     return
 
 def solve(a, b, device=None):
+    if isinstance(device, str):
+        device = torch.device(device)
     if device.type == "cuda":
         sol = torch.linalg.lstsq(torch.tensor(a, device=device), torch.tensor(b, device=device), rcond=0.001)[0]
         return sol.cpu().detach().numpy()
