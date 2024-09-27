@@ -1,6 +1,7 @@
 import torch
 import torchvision
 import torchvision.transforms as transforms
+import random
 
 def get_n_inputs_from_dataloader(dataloader, n):
     """
@@ -34,6 +35,30 @@ def get_n_inputs_from_dataloader(dataloader, n):
 def get_reduced_dataset(dataset, n_samples):
     indices = torch.arange(n_samples)
     return torch.utils.data.Subset(dataset, indices)
+
+def get_balanced_batch_images(dataloader, batch_size, num_classes=10):
+    if batch_size == 0:
+        return None
+    samples_per_class = batch_size / num_classes
+    
+    batch_samples = []
+    batch_labels = [0] * num_classes
+    total_samples = 0
+
+    for inputs, labels in dataloader:
+        for input, label in zip(inputs, labels):
+            if batch_labels[label] < samples_per_class:
+                batch_samples.append(input)
+                batch_labels[label] += 1
+                total_samples += 1
+        
+        if total_samples >= batch_size:
+            break
+    
+    # Concatenate all batches collected so far and limit to `n` samples
+    batch_samples = torch.stack(batch_samples)[:batch_size]
+    
+    return batch_samples
 
 def load_cifar10(batch_size=64):
     train_transform = transforms.Compose([

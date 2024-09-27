@@ -1,5 +1,6 @@
 import torch
 import torch.nn as nn
+from tqdm import tqdm
 
 class Model(nn.Module):
     def __init__(self):
@@ -16,20 +17,30 @@ class Model(nn.Module):
             # Train
             self.train()
             running_loss = 0.0
-            for i, data in enumerate(train_data, 0):
-                inputs, labels = data[0].to(device), data[1].to(device)  # Move inputs and labels to the device
-                
-                self.optimizer.zero_grad()
-                outputs = self(inputs)
-                loss = self.loss(outputs, labels)
-                loss.backward()
-                nn.utils.clip_grad_norm_(self.parameters(), 1)
-                self.optimizer.step()
-                
-                running_loss += loss.item()
-                if i % 100 == 99:  # Print every 100 mini-batches
-                    print(f'\rEpoch [{epoch + 1}/{num_epochs}], Step [{i + 1}/{len(train_data)}], Loss: {running_loss / 100:.4f}', flush=True, end="")
-                    running_loss = 0.0
+            running_correct = 0.0
+            running_total = 0.0
+            with tqdm(train_data, unit="batch") as tepoch:
+                for inputs, labels in tepoch:
+                    tepoch.set_description(f"Epoch {epoch}")
+                    inputs, labels = inputs.to(device), labels.to(device)  # Move inputs and labels to the device
+                    
+                    self.optimizer.zero_grad()
+                    outputs = self(inputs)
+                    loss = self.loss(outputs, labels)
+
+                    _, predicted = torch.max(outputs, 1)
+                    running_total += labels.size(0)
+                    running_correct += (predicted == labels).sum().item()
+                    loss.backward()
+                    nn.utils.clip_grad_norm_(self.parameters(), 1)
+                    self.optimizer.step()
+                    
+                    running_loss += loss.item()
+
+                    tepoch.set_postfix(loss=running_loss, accuracy=(100. * running_correct / running_total))
+                    # if i % 100 == 99:  # Print every 100 mini-batches
+                    #     print(f'\rEpoch [{epoch + 1}/{num_epochs}], Step [{i + 1}/{len(train_data)}], Loss: {running_loss / 100:.4f}', flush=True, end="")
+                    #     running_loss = 0.0
 
             # Evaluate
             self.eval()
@@ -80,14 +91,18 @@ class Model(nn.Module):
 
     def load_model(self, path='model.pth', verbose=False):
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-        checkpoint = torch.load(path, map_location=torch.device(device))
-        self.load_state_dict(checkpoint['model_state_dict'])
+        checkpoint = torch.load(path, map_location=torch.device(device), weights_only=False)
+        self.load_state_dict(checkpoint['model_state_dict'], strict=False)
         self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
         epoch = checkpoint['epoch']
         
         if verbose:
             print(f"Model loaded from {path}, starting from epoch {epoch}")
         return epoch
+    
+    def summary(self, input_shape=(1,32,32)):
+        from torchsummary import summary
+        summary(self, input_size=input_shape)
 
 class LambdaLayer(nn.Module):
     def __init__(self, lambd):

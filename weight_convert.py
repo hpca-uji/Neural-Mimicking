@@ -1,4 +1,10 @@
-from iap_colab import *
+import torch
+import torch.nn as nn
+import torch.optim as optim
+
+from pruning import *
+from models import *
+from datasets import *
 
 
 def fc_to_conv2d(conv2dim2col_layer):
@@ -21,14 +27,14 @@ def fc_to_conv2d(conv2dim2col_layer):
 
 
 if __name__ == "__main__":
-    fc_model_path = "./cifar10_model.pth"
-    conv_model_path = "./cifar10_model_conv.pth"
+    fc_model_path = "./weights/cifar10_resnet20.pth"
+    conv_model_path = "./weights/cifar10_resnet20_conv.pth"
 
     torch.manual_seed(0)
     model = resnet20()
     model.optimizer = optim.Adam(model.parameters(), lr=0.001)
     model.loss = nn.CrossEntropyLoss()
-    train_data, test_data = data_load()
+    train_data, test_data = load_cifar10(batch_size=128)
 
     epochs = model.load_model(path=fc_model_path)
     model.evaluate_f(test_data)

@@ -28,8 +28,8 @@ from datasets import *
 
 if __name__ == "__main__":
     torch.manual_seed(0)
-    # model_path = "./weights/cifar10_resnet20.pth"
-    # model = resnet20()
+    #model_path = "./weights/cifar10_resnet20.pth"
+    #model = resnet20()
     model_path = "./weights/cifar10_vit.pth"
     model = vit_cifar10()
     num_epochs = 150
@@ -37,7 +37,6 @@ if __name__ == "__main__":
     model.optimizer = optim.Adam(model.parameters(), lr=0.0003, betas=(0.9,0.999)) #, weight_decay=5e-5)
     model.lr_scheduler = get_lr_scheduler(model.optimizer, num_epochs, warmup=10)
     model.loss = nn.CrossEntropyLoss()
-
     #model.summary((3,32,32))
     #exit()
 
@@ -55,32 +54,48 @@ if __name__ == "__main__":
         print("Model accuracy:", end=" ")
         model.evaluate_f(test_data)
 
-    if False: # Prune with L1
-        for p in range(1, 2, 1):
+    if False: # Prune without input with NO collab
+        for p in range(8, 9, 1):
             pruning_rate = p * 0.1
+            method_f = l1
             model.load_model(path=model_path)
-            model.prune(method=l1, rate=pruning_rate)
-            print(f"Pruning {model.check_pruning_rate()*100:.1f}% with L1:", end=" ")
+            model.prune(method=method_f, rate=pruning_rate)
+            print(f"Pruning {model.check_pruning_rate()*100:.1f}% with {method_f.__name__} + NO collab:", end=" ")
             model.evaluate_f(test_data)
 
-    if False: # Prune with NO colab
-        for p in range(1, 2, 1):
+    if True: # Prune without input with collab
+        for p in range(8, 9, 1):
+            pruning_rate = p * 0.1
+            method_f, collab_f = l1, neural_collaboration
+            model.load_model(path=model_path)
+            num_samples = 0
+            num_samples_for_collab = 500
+            input_data = get_balanced_batch_images(train_data, num_samples, num_classes=10)
+            input_data_for_collab = get_balanced_batch_images(train_data, num_samples_for_collab, num_classes=10)
+            model.prune(method=method_f, rate=pruning_rate, input_data=input_data, collab_f=collab_f, input_data_for_collab=input_data_for_collab)
+            print(f"Pruning {model.check_pruning_rate()*100:.1f}% with {method_f.__name__} + {collab_f.__name__}:", end=" ")
+            model.evaluate_f(test_data)
+
+    if False: # Prune with NO collab
+        for p in range(8, 9, 1):
             pruning_rate = p * 0.1
             method_f = iap
             model.load_model(path=model_path)
             num_samples = 5000
-            input_data, _ = get_n_inputs_from_dataloader(train_data, num_samples)
-            model.prune(method=method_f, input_data=input_data, rate=pruning_rate, colab_f=None, n_samples_for_colab=2)
-            print(f"Pruning {model.check_pruning_rate()*100:.1f}% with {method_f.__name__} + NO colab:", end=" ")
+            input_data = get_balanced_batch_images(train_data, num_samples, num_classes=10)
+            model.prune(method=method_f, rate=pruning_rate, input_data=input_data)
+            print(f"Pruning {model.check_pruning_rate()*100:.1f}% with {method_f.__name__} + NO collab:", end=" ")
             model.evaluate_f(test_data)
 
-    if True: # Prune with colab
-        for p in range(1, 9, 1):
+    if False: # Prune with collab
+        for p in range(8, 9, 1):
             pruning_rate = p * 0.1
-            method_f, colab_f = iap, colab_manel
+            method_f, collab_f = iap, neural_collaboration
             model.load_model(path=model_path)
             num_samples = 5000
-            input_data, _ = get_n_inputs_from_dataloader(train_data, num_samples)
-            model.prune(method=iap, input_data=input_data, rate=pruning_rate, colab_f=colab_manel, n_samples_for_colab=500)
-            print(f"Pruning {model.check_pruning_rate()*100:.1f}% with {method_f.__name__} + {colab_f.__name__}:", end=" ")
+            num_samples_for_collab = 500
+            input_data = get_balanced_batch_images(train_data, num_samples, num_classes=10)
+            input_data_for_collab = get_balanced_batch_images(train_data, num_samples_for_collab, num_classes=10)
+            model.prune(method=method_f, rate=pruning_rate, input_data=input_data, collab_f=collab_f, input_data_for_collab=input_data_for_collab)
+            print(f"Pruning {model.check_pruning_rate()*100:.1f}% with {method_f.__name__} + {collab_f.__name__}:", end=" ")
             model.evaluate_f(test_data)
