@@ -3,9 +3,9 @@ import torch.nn as nn
 import torch.nn.utils.prune as prune
 import numpy as np
 import time
-#from numba import njit, prange
+from sklearn.linear_model import Lasso
 
-from base import *
+from .base import *
 
 class FCPrune(nn.Module):
     def __init__(self, in_features, out_features, bias=True):
@@ -33,7 +33,8 @@ class FCPrune(nn.Module):
         self.output = None
 
     def apply_pruning(self):
-        prune.remove(self.fc, "weight")
+        if hasattr(self.fc, "weight_mask"):
+            prune.remove(self.fc, "weight")
         if hasattr(self.fc, "bias_mask"): 
             prune.remove(self.fc, "bias") 
 
@@ -41,10 +42,16 @@ class FCPrune(nn.Module):
         return self.fc(x)
     
     def forward_store_outputs(self, x):
-        self.output = torch.matmul(x, self.fc.weight.transpose(0,1))
-        if self.fc.bias is not None and not isinstance(self.fc.bias, bool):  
-            return self.output + self.fc.bias
-        return self.output
+        output = torch.matmul(x, self.fc.weight.transpose(0,1))
+        max_size = output.shape[1]*100
+        if output.shape[0] > max_size:
+            self.output = output[:max_size]
+        else:
+            self.output = output
+        self.output = self.output.to(torch.device('cpu'))
+        if self.fc.bias is not None and not isinstance(self.fc.bias, bool):
+            return output + self.fc.bias
+        return output
 
     def forward_with_pruning(self, x):
         self.pruning_method(fc=self.fc, pruning_rate=self.pruning_rate, inputs=x, outputs=self.output)
@@ -63,9 +70,11 @@ class FCPrune(nn.Module):
         print('zero is', z_r)
 
 class PruningModel(Model):
-    def __init__(self):
+    def __init__(self, model=None):
         super(PruningModel, self).__init__()
         self.fc_layers = []
+        if model is not None:
+            self.model = model
 
     def prune(self, method, rate=0.5, input_data=None, collab_f=None, input_data_for_collab=None):
         self.eval()
@@ -97,14 +106,17 @@ class PruningModel(Model):
             if collab_f is not None:
                 for fc in self.fc_layers:
                     fc.make_prunable(collab_f, rate=rate)
+                t1 = time.time()
                 self.forward(input_data_for_collab)
-            
-            for fc in self.fc_layers:
-                fc.apply_pruning()
+                print(f"Time in forward collab: {(time.time()-t1):.2f}")
 
         self.train()
         for fc in self.fc_layers:
             fc.make_noprunable()
+
+    def apply_pruning(self):
+        for fc in self.fc_layers:
+            fc.apply_pruning()
 
     def check_pruning_rate(self):
         zeros = 0
@@ -118,11 +130,14 @@ class PruningModel(Model):
             zeros = zeros / total
         return zeros
 
+    def forward(self, x):
+        return self.model(x)
+
 def l1(fc, pruning_rate=0.1, inputs=None, outputs=None):
     prune.l1_unstructured(fc, name='weight', amount=pruning_rate)
 
 def random(fc, pruning_rate=0.1, inputs=None, outputs=None):
-    prune.random_structured(fc, name='weight', amount=pruning_rate)
+    prune.random_unstructured(fc, name='weight', amount=pruning_rate)
 
 def iap(fc, pruning_rate=0.1, inputs=None, outputs=None):
     device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
@@ -174,19 +189,22 @@ def solve(a, b, device=None):
     sol = np.linalg.lstsq(a.T, b, rcond=0.001)
     return sol[0]
 
-def solver_gradientdescent(A, b, x, lr=0.0001, minloss=0.001, maxiter=1000):
+def solver_gradientdescent(A, b, x, mask, lr=0.1, minloss=0.001, maxiter=1000):
     m = A.shape[0]
-    At = A.transpose()
+    At = A.t()
+    lr = lr / m
+    minloss = minloss * 2 * m
     for _ in range(maxiter):
-        hypothesis = np.dot(A, x)
+        hypothesis = torch.matmul(A, x)
         loss = hypothesis - b
-        cost = np.sum(loss ** 2) / (2 * m)
-        if cost < minloss:
-            break
+        # cost = torch.sum(loss ** 2)
+        # if cost < minloss:
+        #     break
         # avg gradient per example
-        gradient = np.dot(At, loss) / m
+        gradient = torch.matmul(At, loss)
+        gradient = torch.clip(gradient, min=-1, max=1)
         # update
-        x = x - lr * gradient
+        x = x - lr * torch.mul(gradient, mask)
     return x
 
 def neural_collaboration(fc, pruning_rate=0.1, inputs=None, outputs=None):
@@ -198,13 +216,17 @@ def neural_collaboration(fc, pruning_rate=0.1, inputs=None, outputs=None):
 
     w, mask = w.T, mask.T
     nrows, ncols = w.shape
-    nsamples, nrows = inputs.shape
+    nsamples, ncols = outputs.shape
+    if inputs.shape[0] > nsamples:
+        inputs = inputs[:nsamples]
     for i in range(ncols):
         mask_col = mask[:, i]
-        a = np.copy(inputs[:, mask_col[:]])
+        a = np.copy(inputs[:, mask_col])
         b = outputs[:,i]
         if a.size < 1:
             continue
+        if a.shape[0] < a.shape[1]*5:
+            print(f"Problem with underdetermined system: {a.shape}")
         w_new = solve(a, b, device=device)
         index_j = 0
         for j in range(nrows):
@@ -216,34 +238,47 @@ def neural_collaboration(fc, pruning_rate=0.1, inputs=None, outputs=None):
     
     fc.weight_orig.data = torch.tensor(w.T, device=device)
 
-# @njit(parallel=True)
-# def neural_collaboration_parallel(fc, pruning_rate=0.1, inputs=None, outputs=None):       
-#     device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
-#     w = fc.weight_orig.data.cpu().numpy()
-#     mask = fc.weight_mask.data.cpu().numpy().astype(bool)
-#     inputs = inputs.data.cpu().numpy().reshape((-1,inputs.shape[-1]))
-#     outputs = outputs.data.cpu().numpy().reshape((-1,outputs.shape[-1]))
+def neural_collaboration_parallel(fc, pruning_rate=0.1, inputs=None, outputs=None):      
+    device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
+    w = fc.weight_orig.data.to(device).t()
+    mask = fc.weight_mask.data.to(device).t()
+    w = torch.mul(w, mask)
+    inputs = inputs.data.to(device).reshape((-1, inputs.shape[-1]))
+    outputs = outputs.data.to(device).reshape((-1, outputs.shape[-1]))
+    w_new = solver_gradientdescent(inputs, outputs, w, mask)
+    fc.weight_orig.data = torch.tensor(w_new.t(), device=device)
 
-#     w, mask = w.T, mask.T
-#     nrows, ncols = w.shape
-#     nsamples, nrows = inputs.shape
-    
-#     for i in prange(ncols):
-#         mask_col = mask[:, i]
-#         a = np.copy(inputs[:, mask_col[:]])
-#         b = outputs[:,i]
-#         if a.size < 1:
-#             return
-#         w_new = solve(a, b, device=device)
-#         index_j = 0
-#         for j in range(nrows):
-#             if mask_col[j]:
-#                 w[j,i] = w_new[index_j]
-#                 index_j += 1
-#             else:
-#                 w[j,i] = 0
+def lasso(fc, pruning_rate=0.1, inputs=None, outputs=None):   
+    device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
+    inputs = inputs.data.cpu().numpy().reshape((-1,inputs.shape[-1]))
+    outputs = outputs.data.cpu().numpy().reshape((-1,outputs.shape[-1]))
+    fit_intercept = False
+    if fc.bias is not None and not isinstance(fc.bias, bool):
+        fit_intercept = True
 
-#     fc.weight_orig.data = torch.tensor(w.T, device=device)
+    alpha = pruning_rate / 10
+    for _ in range(100):
+        lasso = Lasso(alpha=alpha, max_iter=1000, tol=0.001, fit_intercept=fit_intercept)  # Set alpha to control sparsity level
+        lasso.fit(inputs, outputs)
+
+        w = lasso.coef_
+        total_ele = w.size
+        zero_ele = np.sum(w == 0).item()
+        if fit_intercept:
+            bias = lasso.intercept_
+            total_ele += bias.size
+            zero_ele += np.sum(bias == 0).item()
+        current_rate = zero_ele / total_ele
+        if np.abs(current_rate - pruning_rate) < 0.01:
+            break
+        if current_rate < pruning_rate:
+            alpha += 0.0005
+        else:
+            alpha -= 0.0005
+
+    fc.weight_orig.data = torch.tensor(w, device=device)
+    if fit_intercept:
+        fc.bias_orig.data = torch.tensor(bias, device=device)
 
 def exact_rate(w, pruning_rate):
     q = np.quantile(w, pruning_rate, overwrite_input=False)
