@@ -6,10 +6,11 @@ class Model(nn.Module):
     def __init__(self):
         super(Model, self).__init__()
 
-    def train_f(self, train_data, test_data, num_epochs=10):
+    def train_f(self, train_data, test_data, num_epochs=10, verbose=True, training_with_n_samples=None):
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
         self.to(device)
-        print("Training...")
+        if verbose:
+            print("Training...")
         best_testacc = 0
 
         # Step 4: Training Loop
@@ -19,28 +20,31 @@ class Model(nn.Module):
             running_loss = 0.0
             running_correct = 0.0
             running_total = 0.0
-            with tqdm(train_data, unit="batch") as tepoch:
-                for inputs, labels in tepoch:
-                    tepoch.set_description(f"Epoch {epoch}")
-                    inputs, labels = inputs.to(device), labels.to(device)  # Move inputs and labels to the device
-                    
-                    self.optimizer.zero_grad()
-                    outputs = self(inputs)
-                    loss = self.loss(outputs, labels)
+            n_samples_processed = 0
+            for i, (inputs, labels) in enumerate(train_data):
+                inputs, labels = inputs.to(device), labels.to(device)  # Move inputs and labels to the device
+                
+                self.optimizer.zero_grad()
+                outputs = self(inputs)
+                loss = self.loss(outputs, labels)
 
-                    _, predicted = torch.max(outputs, 1)
-                    running_total += labels.size(0)
-                    running_correct += (predicted == labels).sum().item()
-                    loss.backward()
-                    nn.utils.clip_grad_norm_(self.parameters(), 1)
-                    self.optimizer.step()
-                    
-                    running_loss += loss.item()
+                _, predicted = torch.max(outputs, 1)
+                running_total += labels.size(0)
+                running_correct += (predicted == labels).sum().item()
+                loss.backward()
+                nn.utils.clip_grad_norm_(self.parameters(), 1)
+                self.optimizer.step()
+                
+                running_loss += loss.item()
 
-                    tepoch.set_postfix(loss=running_loss, accuracy=(100. * running_correct / running_total))
-                    # if i % 100 == 99:  # Print every 100 mini-batches
-                    #     print(f'\rEpoch [{epoch + 1}/{num_epochs}], Step [{i + 1}/{len(train_data)}], Loss: {running_loss / 100:.4f}', flush=True, end="")
-                    #     running_loss = 0.0
+
+                n_samples_processed += labels.shape[0] # Limit training dataset to training_with_n_samples samples
+                if training_with_n_samples is not None and n_samples_processed >= training_with_n_samples:
+                    break
+
+                if verbose and i % 100 == 99:  # Print every 100 mini-batches
+                    print(f'Epoch [{epoch + 1}/{num_epochs}], Step [{i + 1}/{len(train_data)}], Loss: {running_loss / 100:.4f}', flush=True, end="\r")
+                    running_loss = 0.0
 
             # Evaluate
             self.eval()
@@ -56,12 +60,14 @@ class Model(nn.Module):
             acc = 100 * correct / total
             if acc > best_testacc:
                 best_testacc = acc
-            print(f'\rEpoch [{epoch + 1}/{num_epochs}], Test Acc.: {acc:.2f}%, Best Acc.: {best_testacc:.2f}', flush=True)
+            if verbose:
+                print(f'Epoch [{epoch + 1}/{num_epochs}], Test Acc.: {acc:.2f}%, Best Acc.: {best_testacc:.2f}', flush=True)
 
-            if hasattr(self, "lr_scheduler"):
+            if hasattr(self, "lr_scheduler") and self.lr_scheduler is not None:
                 self.lr_scheduler.step()
 
-        print('Finished Training')
+        if verbose:
+            print('Finished Training')
 
     def evaluate_f(self, testloader):
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -72,12 +78,12 @@ class Model(nn.Module):
         with torch.no_grad():  # Disable gradient calculation for testing
             for data in testloader:
                 images, labels = data[0].to(device), data[1].to(device)
-                outputs = self(images)
+                outputs = self.forward(images)
                 _, predicted = torch.max(outputs, 1)
                 total += labels.size(0)
                 correct += (predicted == labels).sum().item()
 
-        print(f'Acc. on test: {100 * correct / total:.3f}%')
+        print(f'Acc. on test: {100 * correct / total:.3f}%', flush=True)
 
     def save_model(self, epoch, path='model.pth', verbose=True):
         state = {
@@ -111,7 +117,13 @@ class LambdaLayer(nn.Module):
 
     def forward(self, x):
         return self.lambd(x)
-    
+
+def _weights_init(m):
+    classname = m.__class__.__name__
+    #print(classname)
+    if isinstance(m, nn.Linear) or isinstance(m, nn.Conv2d):
+        nn.init.kaiming_normal_(m.weight)
+
 def pair(t):
     return t if isinstance(t, tuple) else (t, t)
 
@@ -134,3 +146,14 @@ def get_lr_scheduler(optimizer, epochs, warmup):
                                                          milestones=[warmup],
                                                          verbose=True)
     return lr_scheduler
+
+def children(module):
+    if len(module.children()) == 0:
+        module
+    else:
+        module_list = []
+        for sub_module in module.children():
+            module_list.append(children(sub_module))
+        module_list.append(module)
+        return module_list
+        

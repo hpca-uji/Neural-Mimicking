@@ -2,9 +2,9 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 
-from pruning import *
-from models import *
-from datasets import *
+from ..pruning import *
+from ..models import resnet20
+from ..datasets import *
 
 
 def fc_to_conv2d(conv2dim2col_layer):
