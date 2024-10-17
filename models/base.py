@@ -78,7 +78,7 @@ class Model(nn.Module):
         with torch.no_grad():  # Disable gradient calculation for testing
             for data in testloader:
                 images, labels = data[0].to(device), data[1].to(device)
-                outputs = self(images)
+                outputs = self.forward(images)
                 _, predicted = torch.max(outputs, 1)
                 total += labels.size(0)
                 correct += (predicted == labels).sum().item()

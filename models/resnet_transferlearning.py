@@ -69,7 +69,7 @@ def replace_top(model, layer_name, num_classes):
         bias = True
     new_fc = torch.nn.Linear(in_features, num_classes, bias=bias)
     new_fc.apply(_weights_init)
-    setattr(layer, layer_name_split[-1], sublayer)
+    setattr(layer, layer_name_split[-1], new_fc)
     return model
 
 def create_resnet18(num_class=10):

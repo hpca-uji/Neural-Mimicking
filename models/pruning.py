@@ -91,7 +91,8 @@ class PruningModel(Model):
             if collab_f is not None:
                 for fc in self.fc_layers:
                     fc.forward = fc.forward_store_outputs
-                self.forward(input_data_for_collab)
+                original_output = self.forward(input_data_for_collab) # Remove output = 
+                _, original_output = torch.max(original_output, 1) # Remove
 
             # Prune
             if input_data is not None:
@@ -100,15 +101,25 @@ class PruningModel(Model):
                 self.forward(input_data)
             else:
                 for fc in self.fc_layers:
-                    fc.prune_without_input(method, rate=rate)
+                    if fc.output is not None:
+                        fc.prune_without_input(method, rate=rate)
                 
             # Recover with collab
             if collab_f is not None:
                 for fc in self.fc_layers:
-                    fc.make_prunable(collab_f, rate=rate)
-                t1 = time.time()
-                self.forward(input_data_for_collab)
-                print(f"Time in forward collab: {(time.time()-t1):.2f}")
+                    if fc.output is not None:
+                        w_clone = torch.clone(fc.fc.weight_orig.data) # Remove
+
+                        fc.make_prunable(collab_f, rate=rate)
+                        output = self.forward(input_data_for_collab) # Remove output = and change indent
+
+                        _, output = torch.max(output, 1) # Remove
+                        acc = (output == original_output).sum().item() / original_output.size(0) # Remove
+                        if acc < 0.15: # Remove
+                            fc.fc.weight_orig.data = w_clone # Remove
+
+                #t1 = time.time()
+                #print(f"Time in forward collab: {(time.time()-t1):.2f}")
 
         self.train()
         for fc in self.fc_layers:
@@ -180,13 +191,32 @@ def iap_paper(fc, pruning_rate=0.1, inputs=None, outputs=None):
         mask = mask[:,:-1]
     prune.custom_from_mask(fc, "weight", mask=torch.tensor(mask, device=device))
 
-def solve(a, b, device=None):
+def solve_svd(A, b, rcond=0.001, device=None):
+    if isinstance(device, str):
+        device = torch.device(device)
+    A, b = torch.tensor(A, device=device), torch.tensor(b, device=device)
+    if device.type == "cuda":
+        # calculate the economy sVD for the data matrix x
+        u,s,vt = torch.linalg.svd(A, full_matrices=False)
+        # Mask to remove the zeroes
+        m = (torch.abs(s) / torch.max(torch.abs(s))) > rcond
+        u, s, vt = u[:,m], s[m], vt[m, :]
+        # if torch.allclose(torch.mm(torch.mm(u, torch.diag(s)), vt), A, rtol=rcond, atol=1):
+        #    print(A - torch.mm(torch.mm(u, torch.diag(s)), vt))
+        # solve Ax = b for the best possible approximate solution
+        # in terms of least squares
+        x = torch.matmul(vt.T, torch.matmul(torch.diag(1/s),torch.matmul(u.T, b)))
+        return x.cpu().detach().numpy()
+    sol = torch.linalg.lstsq(A.T, b, rcond=rcond, driver="gelsd") 
+    return sol[0].cpu().detach().numpy()
+
+def solve(a, b, rcond=0.01, device=None):
     if isinstance(device, str):
         device = torch.device(device)
     if device.type == "cuda":
-        sol = torch.linalg.lstsq(torch.tensor(a, device=device), torch.tensor(b, device=device), rcond=0.001)[0]
+        sol = torch.linalg.lstsq(torch.tensor(a, device=device), torch.tensor(b, device=device), rcond=rcond)[0]
         return sol.cpu().detach().numpy()
-    sol = np.linalg.lstsq(a.T, b, rcond=0.001)
+    sol = np.linalg.lstsq(a.T, b, rcond=rcond)
     return sol[0]
 
 def solver_gradientdescent(A, b, x, mask, lr=0.1, minloss=0.001, maxiter=1000):
@@ -225,9 +255,7 @@ def neural_collaboration(fc, pruning_rate=0.1, inputs=None, outputs=None):
         b = outputs[:,i]
         if a.size < 1:
             continue
-        if a.shape[0] < a.shape[1]*5:
-            print(f"Problem with underdetermined system: {a.shape}")
-        w_new = solve(a, b, device=device)
+        w_new = solve_svd(a, b, device=device)
         index_j = 0
         for j in range(nrows):
             if mask_col[j]:
