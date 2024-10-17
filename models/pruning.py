@@ -207,7 +207,7 @@ def solve_svd(A, b, rcond=0.001, device=None):
         # in terms of least squares
         x = torch.matmul(vt.T, torch.matmul(torch.diag(1/s),torch.matmul(u.T, b)))
         return x.cpu().detach().numpy()
-    sol = torch.linalg.lstsq(A.T, b, rcond=rcond, driver="gelsd") 
+    sol = torch.linalg.lstsq(A, b, rcond=rcond, driver="gelsd") 
     return sol[0].cpu().detach().numpy()
 
 def solve(a, b, rcond=0.01, device=None):
@@ -216,7 +216,7 @@ def solve(a, b, rcond=0.01, device=None):
     if device.type == "cuda":
         sol = torch.linalg.lstsq(torch.tensor(a, device=device), torch.tensor(b, device=device), rcond=rcond)[0]
         return sol.cpu().detach().numpy()
-    sol = np.linalg.lstsq(a.T, b, rcond=rcond)
+    sol = np.linalg.lstsq(a, b, rcond=rcond)
     return sol[0]
 
 def solver_gradientdescent(A, b, x, mask, lr=0.1, minloss=0.001, maxiter=1000):
@@ -259,8 +259,7 @@ def neural_collaboration(fc, pruning_rate=0.1, inputs=None, outputs=None):
         index_j = 0
         for j in range(nrows):
             if mask_col[j]:
-                if w_new[index_j] != 0:
-                    w[j,i] = w_new[index_j]
+                w[j,i] = w_new[index_j]
                 index_j += 1
             else:
                 w[j,i] = 0
