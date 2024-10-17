@@ -259,7 +259,8 @@ def neural_collaboration(fc, pruning_rate=0.1, inputs=None, outputs=None):
         index_j = 0
         for j in range(nrows):
             if mask_col[j]:
-                w[j,i] = w_new[index_j]
+                if w_new[index_j] != 0:
+                    w[j,i] = w_new[index_j]
                 index_j += 1
             else:
                 w[j,i] = 0
