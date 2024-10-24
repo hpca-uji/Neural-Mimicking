@@ -77,7 +77,6 @@ class PruningModel(Model):
             self.model = model
 
     def prune(self, method, rate=0.5, input_data=None, collab_f=None, input_data_for_collab=None):
-        self.eval()
         with torch.no_grad():
             # Get the model and input to device
             device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -91,8 +90,7 @@ class PruningModel(Model):
             if collab_f is not None:
                 for fc in self.fc_layers:
                     fc.forward = fc.forward_store_outputs
-                original_output = self.forward(input_data_for_collab) # Remove output = 
-                _, original_output = torch.max(original_output, 1) # Remove
+                self.forward(input_data_for_collab)
 
             # Prune
             if input_data is not None:
@@ -101,27 +99,14 @@ class PruningModel(Model):
                 self.forward(input_data)
             else:
                 for fc in self.fc_layers:
-                    if fc.output is not None:
-                        fc.prune_without_input(method, rate=rate)
+                    fc.prune_without_input(method, rate=rate)
                 
             # Recover with collab
             if collab_f is not None:
                 for fc in self.fc_layers:
-                    if fc.output is not None:
-                        w_clone = torch.clone(fc.fc.weight_orig.data) # Remove
+                    fc.make_prunable(collab_f, rate=rate)
+                self.forward(input_data_for_collab)
 
-                        fc.make_prunable(collab_f, rate=rate)
-                        output = self.forward(input_data_for_collab) # Remove output = and change indent
-
-                        _, output = torch.max(output, 1) # Remove
-                        acc = (output == original_output).sum().item() / original_output.size(0) # Remove
-                        if acc < 0.15: # Remove
-                            fc.fc.weight_orig.data = w_clone # Remove
-
-                #t1 = time.time()
-                #print(f"Time in forward collab: {(time.time()-t1):.2f}")
-
-        self.train()
         for fc in self.fc_layers:
             fc.make_noprunable()
 

@@ -72,12 +72,67 @@ def replace_top(model, layer_name, num_classes):
     setattr(layer, layer_name_split[-1], new_fc)
     return model
 
+def replace_top_conv(model, layer_name, num_classes):
+    layer_name_split = layer_name.split(".")
+    layer = model
+    sublayer = getattr(model, layer_name_split[0])
+    for sublayer_name in layer_name_split[1:]:
+        layer = sublayer
+        sublayer = getattr(layer, sublayer_name)
+    
+    out_features, in_features, kernel_h, kernel_w = sublayer.weight.data.shape
+    bias = False
+    if hasattr(sublayer, "bias") and sublayer.bias is not None:
+        bias = True
+    new_fc = torch.nn.Conv2d(in_features, num_classes, kernel_size=(kernel_h,kernel_w), bias=bias)
+    new_fc.apply(_weights_init)
+    setattr(layer, layer_name_split[-1], new_fc)
+    return model
+
+def create_resnet18(num_class=10):
+    m = torchvision.models.resnet18(weights="IMAGENET1K_V1")
+    m = replace_top(m, "fc", num_class)
+    layers = ["conv1", 
+              "layer1.0.conv1", "layer1.0.conv2",
+              "layer1.1.conv1", "layer1.1.conv2",
+              "layer2.0.conv1", "layer2.0.conv2",
+              "layer2.0.downsample.0",
+              "layer2.1.conv1", "layer2.1.conv2",
+              "layer3.0.conv1", "layer3.0.conv2",
+              "layer3.0.downsample.0",
+              "layer3.1.conv1", "layer3.1.conv2",
+              "layer4.0.conv1", "layer4.0.conv2",
+              "layer4.0.downsample.0",
+              "layer4.1.conv1", "layer4.1.conv2",
+              "fc"
+              ]
+    m = convert_model(m, layers)
+    return m
+
 def create_alexnet_transferlearning(num_class=10):
     m = torchvision.models.alexnet(weights="IMAGENET1K_V1")
     m = replace_top(m, "classifier.6", num_class)
     layers = ["features.0", "features.3", "features.6", "features.6",
               "features.8", "features.10",
               "classifier.1", "classifier.4", "classifier.6"
+              ]
+    m = convert_model(m, layers)
+    return m
+
+def create_squeezenet1_1_transferlearning(num_class=10):
+    m = torchvision.models.squeezenet1_1(weights="IMAGENET1K_V1")
+    print(m)
+    m = replace_top_conv(m, "classifier.1", num_class)
+    layers = ["features.0", 
+              "features.3.squeeze", "features.3.expand1x1", "features.3.expand3x3",
+              "features.4.squeeze", "features.4.expand1x1", "features.4.expand3x3",
+              "features.6.squeeze", "features.6.expand1x1", "features.6.expand3x3",
+              "features.7.squeeze", "features.7.expand1x1", "features.7.expand3x3",
+              "features.9.squeeze", "features.9.expand1x1", "features.9.expand3x3",
+              "features.10.squeeze", "features.10.expand1x1", "features.10.expand3x3",
+              "features.11.squeeze", "features.11.expand1x1", "features.11.expand3x3",
+              "features.12.squeeze", "features.12.expand1x1", "features.12.expand3x3",
+              "classifier.1"
               ]
     m = convert_model(m, layers)
     return m

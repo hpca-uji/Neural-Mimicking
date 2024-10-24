@@ -16,7 +16,6 @@ class Model(nn.Module):
         # Step 4: Training Loop
         for epoch in range(num_epochs):  # Loop over the dataset multiple times
             # Train
-            self.train()
             running_loss = 0.0
             running_correct = 0.0
             running_total = 0.0
@@ -25,16 +24,15 @@ class Model(nn.Module):
                 inputs, labels = inputs.to(device), labels.to(device)  # Move inputs and labels to the device
                 
                 self.optimizer.zero_grad()
-                outputs = self(inputs)
+                outputs = self.forward(inputs)
                 loss = self.loss(outputs, labels)
+                loss.backward()
+                nn.utils.clip_grad_norm_(self.parameters(), 1)
+                self.optimizer.step()
 
                 _, predicted = torch.max(outputs, 1)
                 running_total += labels.size(0)
                 running_correct += (predicted == labels).sum().item()
-                loss.backward()
-                nn.utils.clip_grad_norm_(self.parameters(), 1)
-                self.optimizer.step()
-                
                 running_loss += loss.item()
 
 
@@ -47,32 +45,42 @@ class Model(nn.Module):
                     running_loss = 0.0
 
             # Evaluate
-            self.eval()
-            correct = 0
-            total = 0
-            with torch.no_grad():  # Disable gradient calculation for testing
-                for data in test_data:
-                    images, labels = data[0].to(device), data[1].to(device)
-                    outputs = self(images)
-                    _, predicted = torch.max(outputs, 1)
-                    total += labels.size(0)
-                    correct += (predicted == labels).sum().item()
-            acc = 100 * correct / total
-            if acc > best_testacc:
-                best_testacc = acc
-            if verbose:
-                print(f'Epoch [{epoch + 1}/{num_epochs}], Test Acc.: {acc:.2f}%, Best Acc.: {best_testacc:.2f}', flush=True)
+            test_acc = self.evaluate_f(test_data, verbose=False)
+
+            # Callbacks
+            if test_acc > best_testacc:
+                best_testacc = test_acc   
+                epochs_without_improve = 0
+                if hasattr(self, "save_best_file") and self.save_best_file is not None:
+                    self.save_model(epoch, self.save_best_file, verbose=False)
+            else:
+                if hasattr(self, "earlystopping_patience") and self.earlystopping_patience is not None:    
+                    epochs_without_improve += 1
+                    if epochs_without_improve > self.earlystopping_patience:
+                        return
 
             if hasattr(self, "lr_scheduler") and self.lr_scheduler is not None:
                 self.lr_scheduler.step()
 
+            if verbose:
+                train_acc = 100 * running_correct / running_total
+                print(f'Epoch [{epoch + 1}/{num_epochs}], Test Acc.: {test_acc:.2f}%, Best Acc.: {best_testacc:.2f}%, Train Acc.:{train_acc:.2f}', flush=True)
+
         if verbose:
             print('Finished Training')
+        
+    def add_save_best_callback(self, path):
+        self.save_best_file = path
 
-    def evaluate_f(self, testloader):
+    def add_earlystopping_callback(self, patience):
+        self.earlystopping_patience = patience
+
+    def add_lr_scheduler(self, lr_scheduler):
+        self.lr_scheduler = lr_scheduler
+
+    def evaluate_f(self, testloader, verbose=True):
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
         self.to(device)
-        self.eval()  # Set the model to evaluation mode
         correct = 0
         total = 0
         with torch.no_grad():  # Disable gradient calculation for testing
@@ -83,7 +91,10 @@ class Model(nn.Module):
                 total += labels.size(0)
                 correct += (predicted == labels).sum().item()
 
-        print(f'Acc. on test: {100 * correct / total:.3f}%', flush=True)
+        acc = 100 * correct / total
+        if verbose:
+            print(f'Acc. on test: {acc:.3f}%', flush=True)
+        return acc
 
     def save_model(self, epoch, path='model.pth', verbose=True):
         state = {
