@@ -35,8 +35,9 @@ def get_n_inputs_from_dataloader(dataloader, n):
     return samples_batch, labels_batch
 
 def get_reduced_dataset(dataset, n_samples):
-    indices = torch.arange(n_samples)
-    return torch.utils.data.Subset(dataset, indices)
+    return torch.utils.data.random_split(dataset, [n_samples, len(dataset)-n_samples])[0]
+    # indices = torch.arange(n_samples)
+    # return torch.utils.data.Subset(dataset, indices)
 
 def get_balanced_batch_images(dataloader, batch_size, num_classes=10):
     if batch_size == 0:
@@ -88,7 +89,7 @@ def load_cifar10(batch_size=64, size=32):
     classes = ('plane', 'car', 'bird', 'cat', 'deer', 'dog', 'frog', 'horse', 'ship', 'truck')
     return trainloader, testloader
 
-def load_tinyimagenet(batch_size=64, size=256):
+def load_tinyimagenet(batch_size=64, size=256, n_samples=None):
     transform = transforms.Compose([
         transforms.Resize((size, size)),
         transforms.ToTensor(),  # Convert images to PyTorch tensors
@@ -97,8 +98,11 @@ def load_tinyimagenet(batch_size=64, size=256):
     ])
     
     trainset = torchvision.datasets.ImageFolder(root="./data/imagenette2/train", transform=transform)
-    trainloader = torch.utils.data.DataLoader(trainset, batch_size=batch_size, shuffle=True, num_workers=2)
+    if n_samples is not None:
+        trainset = get_reduced_dataset(trainset, n_samples)
+
     testset = torchvision.datasets.ImageFolder(root="./data/imagenette2/val", transform=transform)
+    trainloader = torch.utils.data.DataLoader(trainset, batch_size=batch_size, shuffle=False, num_workers=2)
     testloader = torch.utils.data.DataLoader(testset, batch_size=batch_size, shuffle=False, num_workers=2)
     
     return trainloader, testloader

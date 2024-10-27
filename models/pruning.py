@@ -43,7 +43,7 @@ class FCPrune(nn.Module):
     
     def forward_store_outputs(self, x):
         output = torch.matmul(x, self.fc.weight.transpose(0,1))
-        max_size = output.shape[1]*100
+        max_size = output.shape[1]*1000
         if output.shape[0] > max_size:
             self.output = output[:max_size]
         else:
@@ -182,7 +182,7 @@ def solve_svd(A, b, rcond=0.001, device=None):
     A, b = torch.tensor(A, device=device), torch.tensor(b, device=device)
     if device.type == "cuda":
         # calculate the economy sVD for the data matrix x
-        u,s,vt = torch.linalg.svd(A, full_matrices=False)
+        u,s,vt = torch.linalg.svd(A, full_matrices=False, driver="gesvda")
         # Mask to remove the zeroes
         m = (torch.abs(s) / torch.max(torch.abs(s))) > rcond
         u, s, vt = u[:,m], s[m], vt[m, :]
