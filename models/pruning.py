@@ -43,7 +43,7 @@ class FCPrune(nn.Module):
     
     def forward_store_outputs(self, x):
         output = torch.matmul(x, self.fc.weight.transpose(0,1))
-        max_size = output.shape[1]*1000
+        max_size = x.shape[1]*self.store_outputs_factor
         if output.shape[0] > max_size:
             self.output = output[:max_size]
         else:
@@ -56,6 +56,11 @@ class FCPrune(nn.Module):
     def forward_with_pruning(self, x):
         self.pruning_method(fc=self.fc, pruning_rate=self.pruning_rate, inputs=x, outputs=self.output)
         return self.fc(x)
+    
+    def forward_get_size(self, x):
+        output = self.fc(x)
+        print(f"Batch,in,out;{x.shape[0]};{x.shape[1]};{output.shape[1]};")
+        return output
 
     def count_ratio(self):
         w = self.fc.weight.data.cpu().numpy()
@@ -76,7 +81,7 @@ class PruningModel(Model):
         if model is not None:
             self.model = model
 
-    def prune(self, method, rate=0.5, input_data=None, collab_f=None, input_data_for_collab=None):
+    def prune(self, method, rate=0.5, input_data=None, collab_f=None, input_data_for_collab=None, store_outputs_factor=10):
         with torch.no_grad():
             # Get the model and input to device
             device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -90,6 +95,7 @@ class PruningModel(Model):
             if collab_f is not None:
                 for fc in self.fc_layers:
                     fc.forward = fc.forward_store_outputs
+                    fc.store_outputs_factor = store_outputs_factor
                 self.forward(input_data_for_collab)
 
             # Prune
@@ -113,6 +119,19 @@ class PruningModel(Model):
     def apply_pruning(self):
         for fc in self.fc_layers:
             fc.apply_pruning()
+
+    def forward_get_size(self, train_data, test_data):
+        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        self.to(device)
+        print(f"Number of batches for training/testing: {len(train_data)}; {len(test_data)}")
+        for inputs, labels in train_data:
+            inputs, labels = inputs.to(device), labels.to(device)  # Move inputs and labels to the device
+            for fc in self.fc_layers:
+                fc.forward = fc.forward_get_size
+            self.forward(inputs)
+            for fc in self.fc_layers:
+                fc.forward = fc.forward_default
+            break
 
     def check_pruning_rate(self):
         zeros = 0

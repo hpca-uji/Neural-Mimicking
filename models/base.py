@@ -16,6 +16,7 @@ class Model(nn.Module):
         # Step 4: Training Loop
         for epoch in range(num_epochs):  # Loop over the dataset multiple times
             # Train
+            self.train()
             running_loss = 0.0
             running_correct = 0.0
             running_total = 0.0
@@ -57,7 +58,7 @@ class Model(nn.Module):
                 if hasattr(self, "earlystopping_patience") and self.earlystopping_patience is not None:    
                     epochs_without_improve += 1
                     if epochs_without_improve > self.earlystopping_patience:
-                        return
+                        return epoch+1, best_testacc
 
             if hasattr(self, "lr_scheduler") and self.lr_scheduler is not None:
                 self.lr_scheduler.step()
@@ -68,6 +69,7 @@ class Model(nn.Module):
 
         if verbose:
             print('Finished Training')
+        return epoch+1, best_testacc
         
     def add_save_best_callback(self, path):
         self.save_best_file = path
@@ -81,6 +83,7 @@ class Model(nn.Module):
     def evaluate_f(self, testloader, verbose=True):
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
         self.to(device)
+        self.eval()
         correct = 0
         total = 0
         with torch.no_grad():  # Disable gradient calculation for testing
@@ -117,6 +120,16 @@ class Model(nn.Module):
             print(f"Model loaded from {path}, starting from epoch {epoch}")
         return epoch
     
+    def freeze(self):
+        for param in self.model.parameters():
+            param.requires_grad = False
+        for param in self.last_layer.parameters():
+            param.requires_grad = True
+
+    def unfreeze(self):
+        for param in self.model.parameters():
+            param.requires_grad = True
+
     def summary(self, input_shape=(1,32,32)):
         from torchsummary import summary
         summary(self, input_size=input_shape)
@@ -147,15 +160,12 @@ def flatten_list(S):
 
 def get_lr_scheduler(optimizer, epochs, warmup):
     warmup_scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer,
-                                                         lr_lambda=lambda ep: (ep + 1) / warmup,
-                                                         verbose=True)
+                                                         lr_lambda=lambda ep: (ep + 1) / warmup)
     cosine_scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer,
-                                                                  T_max=epochs,
-                                                                  verbose=True)
+                                                                  T_max=epochs)
     lr_scheduler = torch.optim.lr_scheduler.SequentialLR(optimizer,
                                                          schedulers=[warmup_scheduler, cosine_scheduler],
-                                                         milestones=[warmup],
-                                                         verbose=True)
+                                                         milestones=[warmup])
     return lr_scheduler
 
 def children(module):

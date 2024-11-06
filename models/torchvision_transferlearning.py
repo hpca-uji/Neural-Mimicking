@@ -143,59 +143,42 @@ def list_models():
     for m in torchvision.models.get_model_weights("vit_b_16"):
         print(m)
 
-def create_resnet18(num_class=10):
+def create_resnet18_transferlearning(num_classes=10):
     m = torchvision.models.resnet18(weights="IMAGENET1K_V1")
-    m = replace_top(m, "fc", num_class)
-    layers = ["conv1", 
-              "layer1.0.conv1", "layer1.0.conv2",
-              "layer1.1.conv1", "layer1.1.conv2",
-              "layer2.0.conv1", "layer2.0.conv2",
-              "layer2.0.downsample.0",
-              "layer2.1.conv1", "layer2.1.conv2",
-              "layer3.0.conv1", "layer3.0.conv2",
-              "layer3.0.downsample.0",
-              "layer3.1.conv1", "layer3.1.conv2",
-              "layer4.0.conv1", "layer4.0.conv2",
-              "layer4.0.downsample.0",
-              "layer4.1.conv1", "layer4.1.conv2",
-              "fc"
-              ]
-    m = convert_model(m, layers)
-    return m
-
-def create_alexnet_transferlearning(num_class=10):
-    m = torchvision.models.alexnet(weights="IMAGENET1K_V1")
-    m = replace_top(m, "classifier.6", num_class)
-    layers = ["features.0", "features.3", "features.6", "features.6",
-              "features.8", "features.10",
-              "classifier.1", "classifier.4", "classifier.6"
-              ]
-    m = convert_model(m, layers)
-    return m
-
-def create_squeezenet1_1_transferlearning(num_class=10):
-    m = torchvision.models.squeezenet1_1(weights="IMAGENET1K_V1")
-    m = replace_top_conv(m, "classifier.1", num_class)
-    layers = ["features.0", 
-              "features.3.squeeze", "features.3.expand1x1", "features.3.expand3x3",
-              "features.4.squeeze", "features.4.expand1x1", "features.4.expand3x3",
-              "features.6.squeeze", "features.6.expand1x1", "features.6.expand3x3",
-              "features.7.squeeze", "features.7.expand1x1", "features.7.expand3x3",
-              "features.9.squeeze", "features.9.expand1x1", "features.9.expand3x3",
-              "features.10.squeeze", "features.10.expand1x1", "features.10.expand3x3",
-              "features.11.squeeze", "features.11.expand1x1", "features.11.expand3x3",
-              "features.12.squeeze", "features.12.expand1x1", "features.12.expand3x3",
-              "classifier.1"
-              ]
-    m = convert_model(m, layers)
-    return m
-
-def create_vit_transferlearning(num_class=10):
-    m = torchvision.models.vit_b_16(weights="IMAGENET1K_V1")
-    m = replace_top(m, "heads.head", num_class)
+    if num_classes != 1000:
+        m = replace_top(m, "fc", num_classes)
     m = convert_model(m)
-    for param in m.model.parameters():
-        param.requires_grad = False
-    for param in m.model.heads.head.parameters():
-        param.requires_grad = True
+    m.last_layer = m.model.fc
+    return m
+
+def create_resnet50_transferlearning(num_classes=10):
+    m = torchvision.models.resnet50(weights="IMAGENET1K_V1")
+    if num_classes != 1000:
+        m = replace_top(m, "fc", num_classes)
+    m = convert_model(m)
+    m.last_layer = m.model.fc
+    return m
+
+def create_alexnet_transferlearning(num_classes=10):
+    m = torchvision.models.alexnet(weights="IMAGENET1K_V1")
+    if num_classes != 1000:
+        m = replace_top(m, "classifier.6", num_classes)
+    m = convert_model(m)
+    m.last_layer = m.model.classifier[6]
+    return m
+
+def create_squeezenet1_1_transferlearning(num_classes=10):
+    m = torchvision.models.squeezenet1_1(weights="IMAGENET1K_V1")
+    if num_classes != 1000:
+        m = replace_top_conv(m, "classifier.1", num_classes)
+    m = convert_model(m)
+    m.last_layer = m.model.classifier[1]
+    return m
+
+def create_vit_transferlearning(num_classes=10):
+    m = torchvision.models.vit_b_16(weights="IMAGENET1K_V1")
+    if num_classes != 1000:
+        m = replace_top(m, "heads.head", num_classes)
+    m = convert_model(m)
+    m.last_layer = m.model.heads.head
     return m
