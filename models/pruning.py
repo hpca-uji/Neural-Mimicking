@@ -154,6 +154,116 @@ def l1(fc, pruning_rate=0.1, inputs=None, outputs=None):
 def random(fc, pruning_rate=0.1, inputs=None, outputs=None):
     prune.random_unstructured(fc, name='weight', amount=pruning_rate)
 
+def lobs_woodfury(fc, pruning_rate=0.1, inputs=None, outputs=None):
+    eps = 1e-6
+    # Add bias to weights an 1 to inputs
+    device = fc.weight.device
+    if fc.bias is not None and not isinstance(fc.bias, bool):
+        bias = fc.bias.data
+        wb = torch.concat((fc.weight.data, bias.view(bias.shape[0], 1)), axis=1).t()
+        inputs = torch.concat((inputs, torch.ones(inputs.shape[0], 1, device=device)), axis=1)
+    else:
+        bias = False
+        wb = torch.clone(fc.weight.data).t()
+
+    # Compute hessian inverse matrix
+    hessian = 1e6 * torch.eye(inputs.shape[1], device=device)
+    batch_size = inputs.shape[0]
+    i = 0
+    for b in range(batch_size):
+        inp = inputs[b]
+        # denominator: [1,100] x [100,100] x [100,1]
+        # numerator: [100,100] x [100,1] x [1,100] x [100,100]
+        aux = torch.matmul(inp, hessian)
+        denominator = batch_size + torch.matmul(aux, inp.t())
+        numerator = torch.matmul(torch.matmul(hessian, inp.t()),aux)
+        hessian = hessian - numerator * (1.0/denominator)
+
+    # Rank weights to prune
+    d_in, d_out = wb.shape
+    ranks = torch.pow(wb, 2)
+    for row in range(d_in):
+        ranks[row, :] = ranks[row, :] / (hessian[row, row] + eps)
+    ranks = ranks.flatten()
+    ranks = torch.argsort(ranks)
+
+    # Pruning
+    mask = torch.ones(d_in, d_out, device=device)
+    pruning_weights = int(d_in * d_out * pruning_rate)
+    for i in range(pruning_weights):
+        row = int(ranks[i] / d_out)
+        col = int(ranks[i] % d_out)
+        dw = hessian[:, row] * (-1 * wb[row, col] / (hessian[row, row] + eps))
+        wb[:, col] += dw
+        mask[row, col] = 0
+        wb = torch.mul(wb, mask)
+
+    wb = wb.t()
+    mask = mask.t()
+    if fc.bias is not None and not isinstance(fc.bias, bool):
+        fc.bias.data = wb[:,-1]
+        prune.custom_from_mask(fc, "bias", mask=mask[:,-1].clone().detach())
+        wb = wb[:,:-1]
+        mask = mask[:,:-1]
+    fc.weight.data = wb
+    prune.custom_from_mask(fc, "weight", mask=mask.clone().detach())
+
+def lobs(fc, pruning_rate=0.1, inputs=None, outputs=None):
+    eps = 1e-6
+    # Add bias to weights an 1 to inputs
+    device = fc.weight.device
+    if fc.bias is not None and not isinstance(fc.bias, bool):
+        bias = fc.bias.data
+        wb = torch.concat((fc.weight.data, bias.view(bias.shape[0], 1)), axis=1).t()
+        inputs = torch.concat((inputs, torch.ones(inputs.shape[0], 1, device=device)), axis=1)
+    else:
+        bias = False
+        wb = torch.clone(fc.weight.data).t()
+
+    # Compute hessian inverse matrix
+    hessian = None
+    batch_size = 64
+    n_batches = int(inputs.shape[0] / batch_size)
+    for i in range(n_batches):
+        this_hessian = inputs[i*batch_size:i*batch_size+batch_size,:,None]
+        this_hessian = torch.matmul(this_hessian, torch.transpose(this_hessian, 1, 2))
+        this_hessian = torch.mean(this_hessian, axis=0)
+        if hessian is None:
+            hessian = this_hessian
+        else:
+            hessian = hessian + this_hessian
+    hessian = hessian / n_batches
+    hessian = torch.linalg.pinv(hessian)
+
+    # Rank weights to prune
+    d_in, d_out = wb.shape
+    ranks = torch.pow(wb, 2)
+    for row in range(d_in):
+        ranks[row, :] = ranks[row, :] / (hessian[row, row] + eps)
+    ranks = ranks.flatten()
+    ranks = torch.argsort(ranks)
+
+    # Pruning
+    mask = torch.ones(d_in, d_out, device=device)
+    pruning_weights = int(d_in * d_out * pruning_rate)
+    for i in range(pruning_weights):
+        row = int(ranks[i] / d_out)
+        col = int(ranks[i] % d_out)
+        dw = hessian[:, row] * (-1 * wb[row, col] / (hessian[row, row] + eps))
+        wb[:, col] += dw
+        mask[row, col] = 0
+        wb = torch.mul(wb, mask)
+
+    wb = wb.t()
+    mask = mask.t()
+    if fc.bias is not None and not isinstance(fc.bias, bool):
+        fc.bias.data = wb[:,-1]
+        prune.custom_from_mask(fc, "bias", mask=mask[:,-1].clone().detach())
+        wb = wb[:,:-1]
+        mask = mask[:,:-1]
+    fc.weight.data = wb
+    prune.custom_from_mask(fc, "weight", mask=mask.clone().detach())
+
 def iap(fc, pruning_rate=0.1, inputs=None, outputs=None):
     device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
     inputs = inputs.cpu().numpy()

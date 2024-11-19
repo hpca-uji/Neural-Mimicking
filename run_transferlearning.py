@@ -15,8 +15,8 @@ store_outputs_factor = 100
 
 # Datasets: mnist cifar10 cifar100 imagenette tiny_imagenet imagenet1k
 # Models: resnet18 resnet50 alexnet squeezenet vit
-dataset_name = "cifar100"
-model_name = "resnet50"
+dataset_name = "cifar10"
+model_name = "vit"
 
 def prepare_model_for_training(model):
     model.train()
@@ -37,6 +37,10 @@ if __name__ == "__main__":
     prepare_model_for_training(model)
     print(f"{model_name} Transfer learning for {dataset_name}.")
     print(f"Samples for collab: {collab_samples}. Store-outputs-factor: {store_outputs_factor}. LR: {LR}. Max Epochs: {NUM_EPOCHS}")
+
+    for name, param in model.named_parameters():
+        print(name, param.shape)
+    exit()
 
     if False: # Print Matrices sizes
         model.forward_get_size(train_data, test_data)
@@ -86,7 +90,7 @@ if __name__ == "__main__":
             model.apply_pruning()
 
             # Eval
-            print(f"Pruning {model.check_pruning_rate()*100:.1f}% with {method_f.__name__} + Fine Tuning {epochs} epochs: {best_acc:.3f}%")
+            print(f"Pruning {model.check_pruning_rate()*100:.1f}% with {method_f.__name__} + Fine Tuning epochs: {epochs}: Acc.: {best_acc:.3f}%")
 
     if True: # Prune without input with collab
         for p in range(8, 10, 1):
@@ -97,6 +101,7 @@ if __name__ == "__main__":
             model.eval()
 
             # Prune
+            #input_data,_ = get_n_inputs_from_dataloader(train_data, 2000)
             input_data_for_collab,_ = get_n_inputs_from_dataloader(train_data, collab_samples)
             model.prune(method=method_f, rate=pruning_rate, input_data=None, collab_f=collab_f, 
                         input_data_for_collab=input_data_for_collab, store_outputs_factor=store_outputs_factor)
