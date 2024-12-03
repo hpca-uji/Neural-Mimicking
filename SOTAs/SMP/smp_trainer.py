@@ -60,7 +60,7 @@ class SMPTrainingArguments():
         default=1.0,
     )
     final_threshold: float = field(
-        default=1.0,
+        default=0.1,
     )
     initial_warmup: int = field(
         default=1,
@@ -127,7 +127,7 @@ class SMPTrainer:
     optimizer = None
 
     def __init__(self, model, pruning_ratio):
-        self.args = SMPTrainingArguments(final_threshold=1-pruning_ratio)
+        self.args = SMPTrainingArguments(final_threshold=round(1-pruning_ratio, 1))
         self.model = model
         self.teacher_model = copy.deepcopy(model)
     
