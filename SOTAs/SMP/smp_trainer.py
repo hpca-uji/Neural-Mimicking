@@ -60,7 +60,7 @@ class SMPTrainingArguments():
         default=1.0,
     )
     final_threshold: float = field(
-        default=0.1,
+        default=1.0,
     )
     initial_warmup: int = field(
         default=1,
