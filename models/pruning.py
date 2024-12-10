@@ -209,6 +209,7 @@ def lobs_woodfury(fc, pruning_rate=0.1, inputs=None, outputs=None):
     prune.custom_from_mask(fc, "weight", mask=mask.clone().detach())
 
 def lobs(fc, pruning_rate=0.1, inputs=None, outputs=None):
+    # https://github.com/EgoRedMC/pytorch_OBS
     eps = 1e-6
     # Add bias to weights an 1 to inputs
     device = fc.weight.device
@@ -264,7 +265,11 @@ def lobs(fc, pruning_rate=0.1, inputs=None, outputs=None):
     fc.weight.data = wb
     prune.custom_from_mask(fc, "weight", mask=mask.clone().detach())
 
-def iap(fc, pruning_rate=0.1, inputs=None, outputs=None):
+def taylor_expansion(fc, pruning_rate=0.1, inputs=None, outputs=None):
+    # https://github.com/NVlabs/Taylor_pruning
+    pass
+
+def nnrelief(fc, pruning_rate=0.1, inputs=None, outputs=None):
     device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
     inputs = inputs.cpu().numpy()
     w_cpu = fc.weight.data.cpu().numpy()
@@ -284,26 +289,37 @@ def iap(fc, pruning_rate=0.1, inputs=None, outputs=None):
         mask = mask[:,:-1]
     prune.custom_from_mask(fc, "weight", mask=torch.tensor(mask, device=device))
 
-def iap_paper(fc, pruning_rate=0.1, inputs=None, outputs=None):
+def nnrelief_paper(fc, pruning_rate=0.1, inputs=None, outputs=None):
     device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
-    inputs = inputs.cpu().numpy()
-    w_cpu = fc.weight.data.cpu().numpy()
+    weight = fc.weight.data
 
     if len(inputs.shape) > 2:
         inputs = inputs.reshape((-1,inputs.shape[-1]))
 
-    numerator = np.average(np.abs(np.einsum('ij,kj->ikj',inputs, w_cpu)), axis=0)
-    denominator = np.sum(numerator, axis=0, keepdims=True)
-    if fc.bias is not None and not isinstance(fc.bias, bool):   
-        bias = fc.bias.cpu().numpy()
-        denominator = denominator + np.expand_dims(bias, axis=1)
+    x_avg = torch.mean(torch.abs(inputs), axis=0, keepdim=True)
+    numerator = torch.abs(x_avg * weight)
+
+    if fc.bias is not None and not isinstance(fc.bias, bool):
+        bias = fc.bias.data
+        numerator = torch.concat((numerator, bias.view(bias.shape[0], 1)), axis=1)
+    denominator = torch.sum(numerator, axis=1, keepdim=True)
 
     w_contribution = numerator / denominator
-    mask = exact_rate(w_contribution, pruning_rate)
+
+    # Pruning
+    rows, cols = w_contribution.shape
+    ranks = torch.argsort(w_contribution.flatten())
+    mask = torch.ones(rows, cols, device=device)
+    pruning_weights = int(rows * cols * pruning_rate)
+    for i in range(pruning_weights):
+        row = int(ranks[i] / cols)
+        col = int(ranks[i] % cols)
+        mask[row, col] = 0
+
     if fc.bias is not None and not isinstance(fc.bias, bool):
-        prune.custom_from_mask(fc, "bias", mask=torch.tensor(mask[:,-1], device=device))
+        prune.custom_from_mask(fc, "bias", mask=mask[:,-1].clone().detach())
         mask = mask[:,:-1]
-    prune.custom_from_mask(fc, "weight", mask=torch.tensor(mask, device=device))
+    prune.custom_from_mask(fc, "weight", mask=mask.clone().detach())
 
 def solve_svd(A, b, rcond=0.001, device=None):
     if isinstance(device, str):

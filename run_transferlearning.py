@@ -15,8 +15,8 @@ store_outputs_factor = 100
 
 # Datasets: mnist cifar10 cifar100 imagenette tiny_imagenet imagenet1k
 # Models: resnet18 resnet50 alexnet squeezenet vit
-dataset_name = "cifar10"
-model_name = "vit"
+dataset_name = "cifar100"
+model_name = "resnet50"
 
 def prepare_model_for_training(model):
     model.train()
@@ -38,15 +38,18 @@ if __name__ == "__main__":
     print(f"{model_name} Transfer learning for {dataset_name}.")
     print(f"Samples for collab: {collab_samples}. Store-outputs-factor: {store_outputs_factor}. LR: {LR}. Max Epochs: {NUM_EPOCHS}")
 
-    for name, param in model.named_parameters():
-        print(name, param.shape)
-    exit()
+    # Methods: l1, nnrelief_paper, random, lobs
+    method_f = nnrelief_paper
+    if method_f is l1 or method_f is random:
+        input_samples = None
+    else:
+        input_samples,_ = get_n_inputs_from_dataloader(train_data, 1000)
 
     if False: # Print Matrices sizes
         model.forward_get_size(train_data, test_data)
         exit()
 
-    if True: # Train
+    if False: # Train
         prepare_model_for_training(model)
         model.add_save_best_callback(model_path)
         model.train()
@@ -66,44 +69,41 @@ if __name__ == "__main__":
     if True: # Prune without input with NO recover
         for p in range(1, 10, 1):
             pruning_rate = p * 0.1
-            method_f = l1
             model.load_model(path=model_path)
-            model.prune(method=method_f, rate=pruning_rate)
+            model.prune(method=method_f, rate=pruning_rate, input_data=input_samples)
             model.apply_pruning()
             model.eval()
             print(f"Pruning {model.check_pruning_rate()*100:.1f}% with {method_f.__name__}:", end=" ")
             model.evaluate_f(test_data)
 
     if True: # Prune without input with Fine tuning
-        for p in range(8, 10, 1):
+        for p in range(1, 10, 1):
             # Load
             pruning_rate = p * 0.1
-            method_f = l1
             model.load_model(path=model_path)
             prepare_model_for_training(model)
             model.add_earlystopping_callback(patience=1)
             
             # Prune
-            model.prune(method=method_f, rate=pruning_rate)
+            model.prune(method=method_f, rate=pruning_rate, input_data=input_samples)
             model.train()
             epochs, best_acc = model.train_f(train_data, test_data, num_epochs=NUM_EPOCHS, verbose=False)
             model.apply_pruning()
 
             # Eval
-            print(f"Pruning {model.check_pruning_rate()*100:.1f}% with {method_f.__name__} + Fine Tuning epochs: {epochs}: Acc.: {best_acc:.3f}%")
+            print(f"Pruning {model.check_pruning_rate()*100:.1f}% with {method_f.__name__} + Fine Tuning {epochs} epochs: {best_acc:.3f}%")
 
     if True: # Prune without input with collab
-        for p in range(8, 10, 1):
+        for p in range(1, 10, 1):
             # Load
             pruning_rate = p * 0.1
-            method_f, collab_f = l1, neural_collaboration
+            collab_f = neural_collaboration
             model.load_model(path=model_path)
             model.eval()
 
             # Prune
-            #input_data,_ = get_n_inputs_from_dataloader(train_data, 2000)
             input_data_for_collab,_ = get_n_inputs_from_dataloader(train_data, collab_samples)
-            model.prune(method=method_f, rate=pruning_rate, input_data=None, collab_f=collab_f, 
+            model.prune(method=method_f, rate=pruning_rate, input_data=input_samples, collab_f=collab_f, 
                         input_data_for_collab=input_data_for_collab, store_outputs_factor=store_outputs_factor)
             model.apply_pruning()
 
