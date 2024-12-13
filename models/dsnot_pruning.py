@@ -2,69 +2,7 @@ import time
 
 import torch
 import torch.nn as nn
-import math
-
-torch.backends.cuda.matmul.allow_tf32 = False
-torch.backends.cudnn.allow_tf32 = False
-
-# Define WrappedGPT class
-class Wrapped:
-    """
-    This class wraps a GPT layer for specific operations.
-    """
-    def __init__(self, layer, initial_method = None, layer_id=0, layer_name="none"):
-        self.layer = layer
-        self.dev = self.layer.weight.device
-        self.rows = layer.weight.data.shape[0]
-        self.columns = layer.weight.data.shape[1]
-        self.nsamples = 0
-
-        self.initial_method = initial_method
-        if self.initial_method == "sparsegpt":
-            self.H = torch.zeros((self.columns, self.columns), device=self.dev)
-
-        self.scaler_row = torch.zeros((self.columns), device=self.dev)
-        self.sum_metric_row = torch.zeros((self.columns), device=self.dev)
-        
-        self.mean = torch.zeros((self.columns), device=self.dev)
-        self.var = torch.zeros((self.columns), device=self.dev)
-        self.ntokens = 0
-        
-        self.layer_id = layer_id 
-        self.layer_name = layer_name
-
-    def add_batch(self, inp, out):
-        if len(inp.shape) == 2:
-            inp = inp.unsqueeze(0)
-        tmp = inp.shape[0]
-        if isinstance(self.layer, nn.Linear):
-            if len(inp.shape) == 3:
-                inp = inp.reshape((-1, inp.shape[-1]))
-            inp = inp.t()
-        inp = inp.type(torch.float32)
-
-        mean_inp = torch.mean(inp, dim=1, keepdim=True)
-
-        var_inp = torch.var(inp, dim=1, unbiased=False, keepdim=True)
-        num_inp = inp.shape[1]
-        self.var = var_inp if self.ntokens == 0 else (self.var * self.ntokens + var_inp * num_inp) / (self.ntokens + num_inp)
-        self.mean = mean_inp if self.ntokens == 0 else (self.mean * self.ntokens + mean_inp * num_inp) / (self.ntokens + num_inp)
-        self.ntokens += num_inp
-        
-        self.scaler_row *= self.nsamples / (self.nsamples+tmp)
-        self.sum_metric_row *= self.nsamples / (self.nsamples+tmp)
-        self.nsamples += tmp
-
-        self.scaler_row += torch.norm(inp, p=2, dim=1) ** 2  / self.nsamples
-        self.sum_metric_row += torch.sum(inp, dim=1) / self.nsamples
-
-        if self.initial_method == "sparsegpt":
-            inp = math.sqrt(2 / self.nsamples) * inp.float()
-            self.H += inp.matmul(inp.t())
-
-    def free(self):
-        self.H = None
-        torch.cuda.empty_cache()
+from .dsnot_layerwrapper import Wrapped
 
 def sub_modules(module):
     layers = []
@@ -94,6 +32,64 @@ def find_layers(module, layers=[nn.Linear], name=""):
             )
         )
     return res
+
+
+def check_sparsity(model):
+
+    layers = [model.layer1, model.layer2, model.layer3]
+    count = 0
+    total_params = 0
+    for i in range(len(layers)):
+        layer = layers[i]
+        subset = find_layers(layer)
+
+        sub_count = 0
+        sub_params = 0
+        for name in subset:
+            W = subset[name].weight.data
+            count += (W == 0).sum().item()
+            total_params += W.numel()
+
+            sub_count += (W == 0).sum().item()
+            sub_params += W.numel()
+
+        print(f"layer {i} sparsity {float(sub_count)/sub_params:.6f}")
+
+    return float(count) / total_params
+
+
+def prepare_calibration_input(args, model, dataloader, device):
+    layers = [model.layer1, model.layer2, model.layer3]
+
+    dtype = next(iter(model.parameters())).dtype
+    inps = torch.zeros(
+        (args.nsamples, model.seqlen, model.config.hidden_size),
+        dtype=dtype,
+        device=device,
+    )
+    inps.requires_grad = False
+    cache = {"i": 0}
+
+    class Catcher(nn.Module):
+        def __init__(self, module):
+            super().__init__()
+            self.module = module
+
+        def forward(self, inp, **kwargs):
+            inps[cache["i"]] = inp
+            cache["i"] += 1
+            raise ValueError
+
+    layers[0] = Catcher(layers[0])
+    for batch in dataloader:
+        try:
+            model(batch[0].to(device))
+        except ValueError:
+            pass
+    layers[0] = layers[0].module
+    outs = torch.zeros_like(inps)
+    return inps, outs
+
 
 def return_reorder_indice(input_tensor):
     """
@@ -140,6 +136,7 @@ def return_reorder_indice(input_tensor):
     reorder_indice = (positive_value + negative_value).to(torch.int64)
 
     return reorder_indice
+
 
 def prune_DSnoT(args, model, dataloader, device=torch.device("cuda:0")):
     layers = sub_modules(model)
@@ -223,21 +220,15 @@ def prune_DSnoT(args, model, dataloader, device=torch.device("cuda:0")):
                 split_size_or_sections=[sparsity_num, res_sparsity_num],
                 dim=1,
             )
-            try:
-                weight_mask.scatter_(1, initial_prune_indices, True)
-            except:
-                print(f"Scatter 1, {weight_mask.shape}, {initial_prune_indices}")
+
+            weight_mask.scatter_(1, initial_prune_indices, True)
 
             metric_for_regrowing = DSnoT_metric.clone()
             wanda_metric = torch.abs(subset[name].weight.data) * torch.sqrt(
                 wrapped_layers[name].scaler_row.reshape((1, -1))
             )
 
-            try:
-                metric_for_regrowing.scatter_(1, initial_res_indices, 0)
-            except:
-                print(f"Scatter 2, {metric_for_regrowing.shape}, {initial_res_indices}")
-
+            metric_for_regrowing.scatter_(1, initial_res_indices, 0)
             reconstruction_error = torch.sum(
                     metric_for_regrowing, dim=1, keepdim=True
             )
@@ -253,11 +244,7 @@ def prune_DSnoT(args, model, dataloader, device=torch.device("cuda:0")):
                         metric_for_regrowing, dim=1, stable=True
                 )
 
-            try:
-                wanda_metric.scatter_(1, initial_prune_indices, float("inf"))
-            except:
-                print(f"Scatter 3, {wanda_metric.shape}, {initial_prune_indices}")
-
+            wanda_metric.scatter_(1, initial_prune_indices, float("inf"))
             wanda_res_indices, _ = torch.split(
                     torch.sort(wanda_metric, dim=1, stable=True)[1],
                     split_size_or_sections=[res_sparsity_num, sparsity_num],
@@ -266,12 +253,9 @@ def prune_DSnoT(args, model, dataloader, device=torch.device("cuda:0")):
             reorder_indice_of_pruning_indice = return_reorder_indice(
                     torch.gather(DSnoT_metric, 1, wanda_res_indices)
             )
-
-            try:
-                pruning_indices_block = torch.gather(wanda_res_indices, 1, reorder_indice_of_pruning_indice)
-            except:
-                print(f"Gather 4, {wanda_res_indices.shape}, {reorder_indice_of_pruning_indice}")
-
+            pruning_indices_block = torch.gather(
+                    wanda_res_indices, 1, reorder_indice_of_pruning_indice
+            )
 
             indice_indice_list_for_regrowing = torch.zeros(
                     (reconstruction_error.shape[0], 2),
@@ -313,26 +297,32 @@ def prune_DSnoT(args, model, dataloader, device=torch.device("cuda:0")):
                 # regrowing
                 #print('re growing')
                 indice_of_indice_indice_list_for_regrowing = (
-                    (reconstruction_error > 0).int().to(torch.int64)
+                    (reconstruction_error > 0).int().to(torch.int64).cpu()
                 )
 
                 indice_indice_for_regrowing = torch.gather(
-                    indice_indice_list_for_regrowing,
+                    indice_indice_list_for_regrowing.cpu(),
                     1,
-                    indice_of_indice_indice_list_for_regrowing,
+                    indice_of_indice_indice_list_for_regrowing.cpu(),
                 )
 
                 regrowing_indice = torch.gather(
-                    regrowing_indices_block,
+                    regrowing_indices_block.cpu(),
                     1,
-                    indice_indice_for_regrowing.to(torch.int64),
+                    indice_indice_for_regrowing.to(torch.int64).cpu(),
                 )
 
-                regrowing_metric = DSnoT_metric.gather(1, regrowing_indice.to(torch.int64))
+                regrowing_metric = DSnoT_metric.cpu().gather(
+                    1, regrowing_indice.to(torch.int64).cpu()
+                )
 
-                update_num_for_regrowing.gather(1, indice_of_indice_indice_list_for_regrowing)
-                indice_indice_list_for_regrowing.scatter_(1, indice_of_indice_indice_list_for_regrowing,
-                    indice_indice_for_regrowing + update_num_for_regrowing,
+                indice_indice_list_for_regrowing.cpu().scatter_(
+                    1,
+                    indice_of_indice_indice_list_for_regrowing.cpu(),
+                    indice_indice_for_regrowing.cpu()
+                    + update_num_for_regrowing.cpu().gather(
+                        1, indice_of_indice_indice_list_for_regrowing.cpu()
+                    ),
                 )
 
                 # pruning
@@ -341,27 +331,35 @@ def prune_DSnoT(args, model, dataloader, device=torch.device("cuda:0")):
                     (reconstruction_error < 0).int().to(torch.int64)
                 )
 
-                indice_indice_for_pruning = torch.gather(indice_indice_list_for_pruning, 1, indice_of_indice_indice_list_for_pruning,)
+                indice_indice_for_pruning = torch.gather(
+                    indice_indice_list_for_pruning.cpu(),
+                    1,
+                    indice_of_indice_indice_list_for_pruning.cpu(),
+                )
 
-                pruning_indice = torch.gather(pruning_indices_block, 1, indice_indice_for_pruning.to(torch.int64), )
+                pruning_indice = torch.gather(
+                    pruning_indices_block.cpu(),
+                    1,
+                    indice_indice_for_pruning.to(torch.int64).cpu(),
+                )
+                
+                pruning_metric = DSnoT_metric.cpu().gather(
+                    1, pruning_indice.to(torch.int64).cpu()
+                 )
 
-                pruning_metric = DSnoT_metric.gather(1, pruning_indice.to(torch.int64))
-
-                try:
-                    update_num_for_pruning.gather(1, indice_of_indice_indice_list_for_pruning)
-                except:
-                    print()
-
-                try:
-                    indice_indice_list_for_pruning.scatter_(1, indice_of_indice_indice_list_for_pruning, 
-                        indice_indice_for_pruning + update_num_for_pruning, )
-                except:
-                    print()
-
+                indice_indice_list_for_pruning.cpu().scatter_(
+                    1,
+                    indice_of_indice_indice_list_for_pruning.cpu(), 
+                    indice_indice_for_pruning.cpu()
+                    + update_num_for_pruning.cpu().gather(
+                                1, indice_of_indice_indice_list_for_pruning.cpu()
+                    ),
+                )
+            
                 # change mask
                 #print('change mask')
                 reconstruction_error_after = (
-                    reconstruction_error + pruning_metric - regrowing_metric
+                    reconstruction_error.cpu() + pruning_metric - regrowing_metric
                 )
 
                 if args.without_same_sign == str(True):
@@ -374,25 +372,26 @@ def prune_DSnoT(args, model, dataloader, device=torch.device("cuda:0")):
                         & (abs(reconstruction_error) > args.update_threshold)
                         & (
                             initialize_error_sign
-                            == torch.sign(reconstruction_error_after)
+                            == torch.sign(reconstruction_error_after.cuda())
                         )
                     )
-
-                    weight_mask.scatter_(1, pruning_indice, update_mask)
-                    weight_mask.scatter_(1, regrowing_indice, ~update_mask)
-
+                    
+                    weight_mask.scatter_(1, pruning_indice.cuda(), update_mask)
+                    weight_mask.scatter_(1, regrowing_indice.cuda(), ~update_mask)
+                    
                     reconstruction_error += torch.where(
                         update_mask,
-                        pruning_metric,
-                        torch.zeros_like(pruning_metric),
+                        pruning_metric.cuda(),
+                        torch.zeros_like(pruning_metric.cuda()),
                     )
+                    
                     reconstruction_error -= torch.where(
                         update_mask,
-                        regrowing_metric,
-                        torch.zeros_like(regrowing_metric),
+                        regrowing_metric.cuda(),
+                        torch.zeros_like(regrowing_metric.cuda()),
                     )
 
-            
+
             subset[name].weight.data[weight_mask] = 0
     torch.cuda.empty_cache()
 

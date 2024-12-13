@@ -5,7 +5,7 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 
-from models.dsnot import prune_DSnoT
+from models.dsnot_pruning import prune_DSnoT
 from models.torchvision_transferlearning import *
 from models import get_transferlearning_model_f
 from datasets import *
@@ -23,7 +23,7 @@ def prepare_model(model):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument('--nsamples', type=int, default=1000, help='Number of calibration samples.')
-    parser.add_argument("--initial_method", type=str, default="magnitude", choices=["wanda", "sparsegpt", "magnitude"])
+    parser.add_argument("--initial_method", type=str, default="sparsegpt", choices=["wanda", "sparsegpt", "magnitude"])
     parser.add_argument('--max_cycle_time', type=int, default=10000, help='Max cycle time.')
     parser.add_argument('--update_threshold', type=float, default=0.1, help='update threshold.')
     parser.add_argument('--pow_of_var_regrowing', type=float, default=2, help='The power of variance.')
@@ -41,14 +41,14 @@ if __name__ == "__main__":
     prepare_model(model)
     model_path = f"./weights/{model_name}_{dataset_name}.pth"
     print(f"{model_name} for {dataset_name} DSnoT.")
-    
+     
     if True: # Test
         print(f"Original Model accuracy:", end=" ")
         model.load_model(path=model_path)
         model.eval()
         model.evaluate_f(test_data)
     
-    for p in range(1, 2, 1):
+    for p in range(1, 10, 1):
         args.sparsity_ratio = p * 0.1
         model = get_transferlearning_model_f(model_name)(num_classes=num_classes)
         prepare_model(model)
