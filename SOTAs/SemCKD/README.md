@@ -2,7 +2,7 @@
 I have itergrated the SemCKD into our code low level frame. Original paper: https://arxiv.org/pdf/2012.03236v1
 
 # Two important points:
-1. Currently I modified it to support 2 modes: simple and original. The simple mode does not use the [AAEmbed](https://github.com/jmiravet/UoG_Pruning/blob/main/SOTAs/SemCKD/models/util.py#L172)
+1. Currently I modified it to support 2 modes: simple and original. The simple mode does not use the [AAEmbed](https://github.com/jmiravet/UoG_Pruning/blob/main/SOTAs/SemCKD/models/util.py#L125)
    which is the embedding that embeds the student features to teacher feature space and super expensive to use (at least to my machine), the original mode use it. Without using the AAEmbed, the features from teacher and student different layers cannot be aligined.
    But, a bad trained embedding maybe even worse than just using plain features.
 
