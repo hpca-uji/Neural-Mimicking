@@ -20,8 +20,8 @@ class SemCKDLoss(nn.Module):
                 #print(s_value[i][j].shape, f_target[i][j].shape)
                 ind_loss[:, i, j] = self.crit(s_value[i][j], f_target[i][j]).reshape(bsz,-1).mean(-1)
                 # Test for 1 pair 
-                loss = (weight * ind_loss).sum()/(1.0*bsz*num_stu)
-                return loss
+                #loss = (weight * ind_loss).sum()/(1.0*bsz*num_stu)
+                #return loss
         
         loss = (weight * ind_loss).sum()/(1.0*bsz*num_stu)
         return loss
