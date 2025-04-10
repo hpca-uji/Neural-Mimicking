@@ -1,0 +1,98 @@
+------------------------------------------------------------------------------------------------
+resnet50 Transfer learning for cifar100.
+Samples for collab: 2000. Store-outputs-factor: 100. LR: 0.001. Max Epochs: 50
+Model accuracy: Acc. on test: 73.520%
+Pruning 10.0% with l1: Acc. on test: 73.520%
+Pruning 20.0% with l1: Acc. on test: 73.520%
+Pruning 29.9% with l1: Acc. on test: 73.520%
+Pruning 39.9% with l1: Acc. on test: 73.530%
+Pruning 49.9% with l1: Acc. on test: 73.490%
+Pruning 59.9% with l1: Acc. on test: 73.550%
+Pruning 69.8% with l1: Acc. on test: 73.370%
+Pruning 79.8% with l1: Acc. on test: 71.570%
+Pruning 89.8% with l1: Acc. on test: 63.320%
+Pruning 10.0% with l1 + Fine Tuning 16 epochs: 68.140%
+Pruning 20.0% with l1 + Fine Tuning 8 epochs: 66.410%
+Pruning 29.9% with l1 + Fine Tuning 6 epochs: 65.930%
+Pruning 39.9% with l1 + Fine Tuning 6 epochs: 65.960%
+Pruning 49.9% with l1 + Fine Tuning 5 epochs: 64.570%
+Pruning 59.9% with l1 + Fine Tuning 5 epochs: 65.350%
+Pruning 69.8% with l1 + Fine Tuning 9 epochs: 66.620%
+Pruning 79.8% with l1 + Fine Tuning 10 epochs: 66.890%
+Pruning 89.8% with l1 + Fine Tuning 7 epochs: 66.120%
+Pruning 10.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 73.520%
+Pruning 20.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 73.520%
+Pruning 29.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 73.520%
+Pruning 39.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 73.520%
+Pruning 49.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 73.530%
+Pruning 59.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 73.530%
+Pruning 69.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 73.480%
+Pruning 79.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 73.480%
+Pruning 89.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 73.140%
+------------------------------------------------------------------------------------------------
+resnet50 Transfer learning for imagenette.
+Samples for collab: 2000. Store-outputs-factor: 100. LR: 0.001. Max Epochs: 50
+Model accuracy: Acc. on test: 88.637%
+Pruning 10.0% with l1: Acc. on test: 88.662%
+Pruning 20.0% with l1: Acc. on test: 88.561%
+Pruning 29.9% with l1: Acc. on test: 88.153%
+Pruning 39.9% with l1: Acc. on test: 88.306%
+Pruning 49.9% with l1: Acc. on test: 87.873%
+Pruning 59.9% with l1: Acc. on test: 86.166%
+Pruning 69.8% with l1: Acc. on test: 76.815%
+Pruning 79.8% with l1: Acc. on test: 35.006%
+Pruning 89.8% with l1: Acc. on test: 18.599%
+Pruning 10.0% with l1 + Fine Tuning 4 epochs: 84.255%
+Pruning 20.0% with l1 + Fine Tuning 4 epochs: 85.885%
+Pruning 29.9% with l1 + Fine Tuning 3 epochs: 85.427%
+Pruning 39.9% with l1 + Fine Tuning 5 epochs: 88.459%
+Pruning 49.9% with l1 + Fine Tuning 3 epochs: 87.236%
+Pruning 59.9% with l1 + Fine Tuning 5 epochs: 88.968%
+Pruning 69.8% with l1 + Fine Tuning 4 epochs: 89.325%
+Pruning 79.8% with l1 + Fine Tuning 3 epochs: 88.637%
+Pruning 89.8% with l1 + Fine Tuning 4 epochs: 89.707%
+Pruning 10.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 88.611%
+Pruning 20.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 88.535%
+Pruning 29.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 88.586%
+Pruning 39.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 88.561%
+Pruning 49.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 88.510%
+Pruning 59.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 88.662%
+Pruning 69.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 88.102%
+Pruning 79.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 87.949%
+Pruning 89.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 86.624%
+------------------------------------------------------------------------------------------------
+Resnet50 Transfer learning from TinyImagenet. Initial training 50 epochs.                                                                                                                                                
+Samples for collab: 2000. Store-outputs-factor: 100. LR: 0.001. Max Epochs: 200 
+Model accuracy: Acc. on test: 48.730%
+Pruning 10.0% with l1: Acc. on test: 48.730%
+Pruning 20.0% with l1: Acc. on test: 48.730%
+Pruning 29.9% with l1: Acc. on test: 48.730%
+Pruning 39.9% with l1: Acc. on test: 48.730%
+Pruning 49.9% with l1: Acc. on test: 48.730%
+Pruning 59.9% with l1: Acc. on test: 48.730%
+Pruning 69.8% with l1: Acc. on test: 47.870%
+Pruning 79.8% with l1: Acc. on test: 41.580%
+Pruning 89.8% with l1: Acc. on test: 28.540%
+Pruning 10.0% with l1 + Fine Tuning 9 epochs: 46.640%
+Pruning 20.0% with l1 + Fine Tuning 8 epochs: 45.210%
+Pruning 29.9% with l1 + Fine Tuning 8 epochs: 45.920%
+Pruning 39.9% with l1 + Fine Tuning 7 epochs: 46.340%
+Pruning 49.9% with l1 + Fine Tuning 8 epochs: 46.560%
+Pruning 59.9% with l1 + Fine Tuning 9 epochs: 47.120%
+Pruning 69.8% with l1 + Fine Tuning 4 epochs: 44.680%
+Pruning 79.8% with l1 + Fine Tuning 14 epochs: 47.520%
+Pruning 89.8% with l1 + Fine Tuning 6 epochs: 46.200%
+Pruning 10.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 48.730%
+Pruning 20.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 48.730%
+Pruning 29.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 48.730%
+Pruning 39.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 48.730%
+Pruning 49.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 48.730%
+Pruning 59.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 48.730%
+Pruning 69.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 48.710%
+Pruning 79.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 48.740%
+Pruning 89.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 48.550%
+------------------------------------------------------------------------------------------------
+------------------------------------------------------------------------------------------------
+------------------------------------------------------------------------------------------------
+------------------------------------------------------------------------------------------------
+------------------------------------------------------------------------------------------------

@@ -32,7 +32,7 @@ if __name__ == "__main__":
     prepare_model(model)
     model_path = f"./weights/{model_name}_{dataset_name}.pth"
     print(f"{model_name} for {dataset_name} SMP.")
-    epochs = 1
+    epochs = 50
     
     if True: # Test
         print(f"Original Model accuracy:", end=" ")
@@ -40,7 +40,7 @@ if __name__ == "__main__":
         model.eval()
         model.evaluate_f(test_data)
     
-    for p in range(1, 2, 1):
+    for p in range(1, 10, 1):
         ratio = p * 0.1
         model = get_transferlearning_model_f(model_name)(num_classes=num_classes)
         prepare_model(model)
@@ -51,7 +51,7 @@ if __name__ == "__main__":
         trainer = SMPTrainer(model, ratio)
         trainer.train(train_data, epochs)
         apply_pruning_smp(model)
-        print(f"Pruning {model.check_pruning_rate()*100:.1f}% with SMP:", end=" ")
+        print(f"Pruning {model.check_pruning_rate()*100:.1f}% with SMP:", end=" ", flush=True)
         model.evaluate_f(test_data)
 
 

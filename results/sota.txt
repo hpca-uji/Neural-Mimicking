@@ -1,0 +1,434 @@
+===========================================================================================================================
+resnet50 for cifar100 SMP.
+Pruning 10.0% with SMP: Acc. on test: 79.740%
+Pruning 20.0% with SMP: Acc. on test: 73.000%
+Pruning 29.9% with SMP: Acc. on test: 61.210%
+Pruning 39.9% with SMP: Acc. on test: 54.000%
+Pruning 49.9% with SMP: Acc. on test: 59.730%
+Pruning 59.9% with SMP: Acc. on test: 51.870%
+Pruning 69.8% with SMP: Acc. on test: 55.730%
+Pruning 79.8% with SMP: Acc. on test: 60.080%
+Pruning 89.8% with SMP: Acc. on test: 55.530%
+
+resnet50 for cifar100 SMP.
+Original Model accuracy: Acc. on test: 59.860%
+Pruning 10.0% with SMP: Acc. on test: 79.120%
+Pruning 20.0% with SMP: Acc. on test: 79.080%
+Pruning 29.9% with SMP: Acc. on test: 77.410%
+Pruning 39.9% with SMP: Acc. on test: 77.400%
+Pruning 49.9% with SMP: Acc. on test: 77.730%
+Pruning 59.9% with SMP: Acc. on test: 75.220%
+Pruning 69.8% with SMP: Acc. on test: 75.820%
+Pruning 79.8% with SMP: Acc. on test: 76.300%
+Pruning 89.8% with SMP: Acc. on test: 74.490%
+
+resnet50 for cifar100 SMP.
+Original Model accuracy: Acc. on test: 73.520%
+Pruning 10.0% with SMP: Acc. on test: 59.500%
+Pruning 20.0% with SMP: Acc. on test: 56.940%
+Pruning 29.9% with SMP: Acc. on test: 57.340%
+Pruning 39.9% with SMP: Acc. on test: 54.440%
+Pruning 49.9% with SMP: Acc. on test: 55.970%
+Pruning 59.9% with SMP: Acc. on test: 55.250%
+Pruning 69.8% with SMP: Acc. on test: 57.640%
+Pruning 79.8% with SMP: Acc. on test: 52.270%
+Pruning 89.8% with SMP: Acc. on test: 54.930%
+
+resnet50 for cifar100 SMP.
+Original Model accuracy: Acc. on test: 59.860%
+Pruning 10.0% with SMP: Acc. on test: 26.980%
+Pruning 20.0% with SMP: Acc. on test: 15.330%
+Pruning 29.9% with SMP: Acc. on test: 20.720%
+Pruning 39.9% with SMP: Acc. on test: 14.530%
+Pruning 49.9% with SMP: Acc. on test: 16.120%
+Pruning 59.9% with SMP: Acc. on test: 17.690%
+Pruning 69.8% with SMP: Acc. on test: 15.970%
+Pruning 79.8% with SMP: Acc. on test: 13.660%
+Pruning 89.8% with SMP: Acc. on test: 15.660%
+===========================================================================================================================
+resnet50 for imagenette SMP.
+Original Model accuracy: Acc. on test: 99.389%
+Pruning 10.0% with SMP: Acc. on test: 96.153%
+Pruning 20.0% with SMP: Acc. on test: 89.605%
+Pruning 29.9% with SMP: Acc. on test: 87.669%
+Pruning 39.9% with SMP: Acc. on test: 89.503%
+Pruning 49.9% with SMP: Acc. on test: 86.777%
+Pruning 59.9% with SMP: Acc. on test: 86.446%
+Pruning 69.8% with SMP: Acc. on test: 85.070%
+Pruning 79.8% with SMP: Acc. on test: 84.892%
+Pruning 89.8% with SMP: Acc. on test: 85.070%
+
+resnet50 for imagenette SMP.
+Original Model accuracy: Acc. on test: 88.637%
+Pruning 10.0% with SMP: Acc. on test: 84.000%
+Pruning 20.0% with SMP: Acc. on test: 79.643%
+Pruning 30.0% with SMP: Acc. on test: 75.338%
+Pruning 39.9% with SMP: Acc. on test: 72.968%
+Pruning 49.9% with SMP: Acc. on test: 74.803%
+Pruning 59.9% with SMP: Acc. on test: 76.153%
+Pruning 69.9% with SMP: Acc. on test: 76.306%
+Pruning 79.8% with SMP: Acc. on test: 75.338%
+Pruning 89.8% with SMP: Acc. on test: 80.178%
+===========================================================================================================================
+resnet50 for tiny_imagenet SMP.
+Original Model accuracy: Acc. on test: 58.960%
+Pruning 10.0% with SMP: Acc. on test: 16.010%
+Pruning 20.0% with SMP: Acc. on test: 3.430%
+Pruning 29.9% with SMP: Acc. on test: 4.850%
+Pruning 39.9% with SMP: Acc. on test: 4.870%
+Pruning 49.9% with SMP: Acc. on test: 3.370%
+Pruning 59.9% with SMP: Acc. on test: 4.270%
+Pruning 69.8% with SMP: Acc. on test: 5.200%
+Pruning 79.8% with SMP: Acc. on test: 2.350%
+Pruning 89.8% with SMP: Acc. on test: 4.370%
+===========================================================================================================================
+resnet50 for imagenet1k SMP.
+Original Model accuracy: Acc. on test: 74.548%
+Pruning 10.0% with SMP: Acc. on test: 20.830%
+Pruning 20.0% with SMP: Acc. on test: 5.602%
+===========================================================================================================================
+squeezenet for cifar100 SMP.
+Original Model accuracy: Acc. on test: 64.360%
+Pruning 10.0% with SMP: Acc. on test: 36.390%
+Pruning 19.9% with SMP: Acc. on test: 23.170%
+Pruning 29.9% with SMP: Acc. on test: 16.620%
+Pruning 39.8% with SMP: Acc. on test: 9.950%
+Pruning 49.8% with SMP: Acc. on test: 10.380%
+Pruning 59.8% with SMP: Acc. on test: 10.590%
+Pruning 69.7% with SMP: Acc. on test: 7.240%
+Pruning 79.7% with SMP: Acc. on test: 5.650%
+Pruning 89.6% with SMP: Acc. on test: 1.000%
+===========================================================================================================================
+squeezenet for imagenette SMP.
+Original Model accuracy: Acc. on test: 95.210%
+Pruning 10.0% with SMP: Acc. on test: 22.293%
+Pruning 19.9% with SMP: Acc. on test: 10.420%
+Pruning 29.9% with SMP: Acc. on test: 10.420%
+Pruning 39.8% with SMP: Acc. on test: 10.013%
+Pruning 49.8% with SMP: Acc. on test: 10.038%
+Pruning 59.8% with SMP: Acc. on test: 9.783%
+Pruning 69.7% with SMP: Acc. on test: 9.936%
+Pruning 79.7% with SMP: Acc. on test: 9.096%
+Pruning 89.6% with SMP: Acc. on test: 9.096%
+===========================================================================================================================
+squeezenet for tiny_imagenet SMP.
+Pruning 10.0% with SMP: Acc. on test: 47.850%
+Pruning 19.9% with SMP: Acc. on test: 14.480%
+Pruning 29.9% with SMP: Acc. on test: 12.600%
+Pruning 39.9% with SMP: Acc. on test: 6.840%
+Pruning 49.8% with SMP: Acc. on test: 4.370%
+Pruning 59.8% with SMP: Acc. on test: 3.830%
+Pruning 69.7% with SMP: Acc. on test: 4.040%
+Pruning 79.7% with SMP: Acc. on test: 3.980%
+Pruning 89.7% with SMP: Acc. on test: 0.500%
+===========================================================================================================================
+squeezenet for imagenet1k SMP.
+Original Model accuracy: Acc. on test: 54.838%
+Pruning 11.2% with SMP: Acc. on test: 24.166%
+Pruning 19.9% with SMP: Acc. on test: 0.100%
+Pruning 29.9% with SMP: Acc. on test: 0.100%
+Pruning 39.9% with SMP: Acc. on test: 0.100%
+===========================================================================================================================
+vit for cifar100 SMP.
+Original Model accuracy: Acc. on test: 81.980%
+Pruning 6.7% with SMP: Acc. on test: 4.430%
+Pruning 13.3% with SMP: Acc. on test: 2.900%
+Pruning 20.0% with SMP: Acc. on test: 3.550%
+Pruning 26.7% with SMP: Acc. on test: 2.560%
+Pruning 33.4% with SMP: Acc. on test: 3.850%
+Pruning 40.0% with SMP: Acc. on test: 2.820%
+Pruning 46.7% with SMP: Acc. on test: 2.250%
+Pruning 53.4% with SMP: Acc. on test: 2.360%
+Pruning 60.0% with SMP: Acc. on test: 3.470%
+vit for cifar100 SMP.
+Original Model accuracy: Acc. on test: 81.980%
+Pruning 6.7% with SMP: Acc. on test: 3.470%
+Pruning 13.3% with SMP: Acc. on test: 3.430%
+Pruning 20.0% with SMP: Acc. on test: 3.550%
+Pruning 26.7% with SMP: Acc. on test: 2.580%
+Pruning 33.4% with SMP: Acc. on test: 3.730%
+Pruning 40.0% with SMP: Acc. on test: 2.920%
+Pruning 46.7% with SMP: Acc. on test: 2.440%
+Pruning 53.4% with SMP: Acc. on test: 3.150%
+Pruning 60.0% with SMP: Acc. on test: 3.540%
+===========================================================================================================================
+vit for imagenette SMP.
+Original Model accuracy: Acc. on test: 99.898%
+Pruning 6.7% with SMP: Acc. on test: 78.879%
+Pruning 13.3% with SMP: Acc. on test: 75.032%
+Pruning 20.0% with SMP: Acc. on test: 74.624%
+Pruning 26.7% with SMP: Acc. on test: 66.497%
+Pruning 33.4% with SMP: Acc. on test: 68.841%
+Pruning 40.0% with SMP: Acc. on test: 70.420%
+Pruning 46.7% with SMP: Acc. on test: 69.070%
+Pruning 53.4% with SMP: Acc. on test: 65.045%
+Pruning 60.0% with SMP: Acc. on test: 69.452%
+===========================================================================================================================
+vit for tiny_imagenet SMP.
+Original Model accuracy: Acc. on test: 84.310%
+Pruning 6.7% with SMP: Acc. on test: 64.920%
+Pruning 13.3% with SMP: Acc. on test: 62.160%
+Pruning 20.0% with SMP: Acc. on test: 53.900%
+Pruning 26.7% with SMP: Acc. on test: 51.170%
+Pruning 33.4% with SMP: Acc. on test: 52.170%
+Pruning 40.0% with SMP: Acc. on test: 51.860%
+Pruning 46.7% with SMP: Acc. on test: 52.030%
+Pruning 53.4% with SMP: Acc. on test: 51.100%
+Pruning 60.1% with SMP: Acc. on test: 50.560%
+===========================================================================================================================
+vit for imagenet1k SMP.
+Original Model accuracy: Acc. on test: 80.004%
+Pruning 6.7% with SMP: Acc. on test: 0.100%
+===========================================================================================================================
+resnet50 for cifar100 DSnoT.
+Original Model accuracy: Acc. on test: 59.860%
+Pruning 9.9% with DSnoT: Acc. on test: 59.690%
+Pruning 19.9% with DSnoT: Acc. on test: 59.740%
+Pruning 29.9% with DSnoT: Acc. on test: 58.040%
+Pruning 39.8% with DSnoT: Acc. on test: 55.130%
+Pruning 49.9% with DSnoT: Acc. on test: 51.700%
+Pruning 59.8% with DSnoT: Acc. on test: 44.990%
+Pruning 69.8% with DSnoT: Acc. on test: 36.360%
+Pruning 79.8% with DSnoT: Acc. on test: 17.170%
+Pruning 89.7% with DSnoT: Acc. on test: 5.710%
+===========================================================================================================================
+resnet50 for imagenette DSnoT.
+Original Model accuracy: Acc. on test: 99.389%
+Pruning 9.9% with DSnoT: Acc. on test: 99.414%
+Pruning 19.9% with DSnoT: Acc. on test: 99.338%
+Pruning 29.9% with DSnoT: Acc. on test: 99.312%
+Pruning 39.8% with DSnoT: Acc. on test: 99.210%
+Pruning 49.9% with DSnoT: Acc. on test: 99.083%
+Pruning 59.8% with DSnoT: Acc. on test: 98.420%
+Pruning 69.8% with DSnoT: Acc. on test: 95.287%
+Pruning 79.8% with DSnoT: Acc. on test: 77.274%
+Pruning 89.7% with DSnoT: Acc. on test: 15.975%
+===========================================================================================================================
+resnet50 for tiny_imagenet DSnoT.
+Original Model accuracy: Acc. on test: 58.960%
+Pruning 9.9% with DSnoT: Acc. on test: 58.980%
+Pruning 19.9% with DSnoT: Acc. on test: 58.770%
+Pruning 29.9% with DSnoT: Acc. on test: 58.220%
+Pruning 39.9% with DSnoT: Acc. on test: 56.360%
+Pruning 49.9% with DSnoT: Acc. on test: 52.480%
+Pruning 59.8% with DSnoT: Acc. on test: 46.260%
+Pruning 69.8% with DSnoT: Acc. on test: 34.230%
+Pruning 79.8% with DSnoT: Acc. on test: 14.840%
+Pruning 89.7% with DSnoT: Acc. on test: 1.820%
+===========================================================================================================================
+resnet50 for imagenet1k DSnoT.
+Original Model accuracy: Acc. on test: 74.548%
+Pruning 9.9% with DSnoT: Acc. on test: 73.406%
+Pruning 19.9% with DSnoT: Acc. on test: 73.190%
+Pruning 29.9% with DSnoT: Acc. on test: 72.888%
+Pruning 39.9% with DSnoT: Acc. on test: 72.036%
+Pruning 49.9% with DSnoT: Acc. on test: 70.066%
+Pruning 59.8% with DSnoT: Acc. on test: 65.778%
+Pruning 69.8% with DSnoT: Acc. on test: 54.540%
+Pruning 79.8% with DSnoT: Acc. on test: 24.904%
+Pruning 89.8% with DSnoT: Acc. on test: 0.832%
+===========================================================================================================================
+squeezenet for cifar100 DSnoT.
+Original Model accuracy: Acc. on test: 64.360%
+Pruning 9.8% with DSnoT: Acc. on test: 63.700%
+Pruning 19.7% with DSnoT: Acc. on test: 44.540%
+Pruning 29.7% with DSnoT: Acc. on test: 19.330%
+Pruning 39.6% with DSnoT: Acc. on test: 10.410%
+Pruning 49.8% with DSnoT: Acc. on test: 6.310%
+Pruning 59.6% with DSnoT: Acc. on test: 6.380%
+Pruning 69.6% with DSnoT: Acc. on test: 2.760%
+Pruning 79.7% with DSnoT: Acc. on test: 1.040%
+Pruning 89.6% with DSnoT: Acc. on test: 1.000%
+===========================================================================================================================
+squeezenet for imagenette DSnoT.
+Original Model accuracy: Acc. on test: 95.210%
+Pruning 9.8% with DSnoT: Acc. on test: 95.134%
+Pruning 19.7% with DSnoT: Acc. on test: 93.605%
+Pruning 29.7% with DSnoT: Acc. on test: 88.510%
+Pruning 39.6% with DSnoT: Acc. on test: 68.204%
+Pruning 49.8% with DSnoT: Acc. on test: 51.898%
+Pruning 59.6% with DSnoT: Acc. on test: 29.452%
+Pruning 69.5% with DSnoT: Acc. on test: 17.045%
+Pruning 79.7% with DSnoT: Acc. on test: 12.280%
+Pruning 89.7% with DSnoT: Acc. on test: 10.420%
+===========================================================================================================================
+squeezenet for tiny_imagenet DSnoT.
+Original Model accuracy: Acc. on test: 50.180%
+Pruning 9.8% with DSnoT: Acc. on test: 49.700%
+Pruning 19.8% with DSnoT: Acc. on test: 42.070%
+Pruning 29.7% with DSnoT: Acc. on test: 20.280%
+Pruning 39.7% with DSnoT: Acc. on test: 11.010%
+Pruning 49.8% with DSnoT: Acc. on test: 4.210%
+Pruning 59.6% with DSnoT: Acc. on test: 1.630%
+Pruning 69.6% with DSnoT: Acc. on test: 0.770%
+Pruning 79.5% with DSnoT: Acc. on test: 0.500%
+Pruning 89.7% with DSnoT: Acc. on test: 0.500%
+===========================================================================================================================
+squeezenet for imagenet1k DSnoT.
+Original Model accuracy: Acc. on test: 54.838%
+Pruning 9.9% with DSnoT: Acc. on test: 54.412%
+Pruning 19.9% with DSnoT: Acc. on test: 50.628%
+Pruning 29.8% with DSnoT: Acc. on test: 37.100%
+Pruning 39.7% with DSnoT: Acc. on test: 16.658%
+Pruning 49.9% with DSnoT: Acc. on test: 4.474%
+Pruning 59.7% with DSnoT: Acc. on test: 0.854%
+Pruning 69.7% with DSnoT: Acc. on test: 0.264%
+Pruning 79.5% with DSnoT: Acc. on test: 0.100%
+Pruning 89.7% with DSnoT: Acc. on test: 0.100%
+==========================================================================================================================
+vit for cifar100 DSnoT.
+Original Model accuracy: Acc. on test: 81.980%
+Pruning 6.6% with DSnoT: Acc. on test: 81.920%
+Pruning 13.3% with DSnoT: Acc. on test: 81.540%
+Pruning 20.0% with DSnoT: Acc. on test: 80.420%
+Pruning 26.7% with DSnoT: Acc. on test: 78.470%
+Pruning 33.4% with DSnoT: Acc. on test: 70.360%
+Pruning 40.0% with DSnoT: Acc. on test: 45.110%
+Pruning 46.7% with DSnoT: Acc. on test: 1.940%
+Pruning 53.3% with DSnoT: Acc. on test: 1.010%
+Pruning 60.0% with DSnoT: Acc. on test: 1.240%
+==========================================================================================================================
+vit for imagenette DSnoT.
+Original Model accuracy: Acc. on test: 99.898%
+Pruning 6.6% with DSnoT: Acc. on test: 99.873%
+Pruning 13.3% with DSnoT: Acc. on test: 99.847%
+Pruning 20.0% with DSnoT: Acc. on test: 99.873%
+Pruning 26.7% with DSnoT: Acc. on test: 99.822%
+Pruning 33.4% with DSnoT: Acc. on test: 99.592%
+Pruning 40.0% with DSnoT: Acc. on test: 87.822%
+Pruning 46.7% with DSnoT: Acc. on test: 17.809%
+Pruning 53.3% with DSnoT: Acc. on test: 11.210%
+Pruning 60.0% with DSnoT: Acc. on test: 9.376%
+==========================================================================================================================
+vit for tiny_imagenet DSnoT.
+Original Model accuracy: Acc. on test: 84.310%
+Pruning 6.6% with DSnoT: Acc. on test: 84.370%
+Pruning 13.3% with DSnoT: Acc. on test: 84.270%
+Pruning 20.0% with DSnoT: Acc. on test: 83.820%
+Pruning 26.7% with DSnoT: Acc. on test: 81.950%
+Pruning 33.4% with DSnoT: Acc. on test: 75.190%
+Pruning 40.0% with DSnoT: Acc. on test: 40.750%
+Pruning 46.7% with DSnoT: Acc. on test: 1.360%
+Pruning 53.4% with DSnoT: Acc. on test: 0.780%
+Pruning 60.1% with DSnoT: Acc. on test: 0.690%
+==========================================================================================================================
+vit for imagenet1k DSnoT.
+Original Model accuracy: Acc. on test: 80.004%
+Pruning 6.7% with DSnoT: Acc. on test: 80.032%
+Pruning 13.4% with DSnoT: Acc. on test: 79.818%
+Pruning 20.1% with DSnoT: Acc. on test: 79.476%
+Pruning 26.8% with DSnoT: Acc. on test: 78.490%
+Pruning 33.5% with DSnoT: Acc. on test: 74.782%
+Pruning 40.1% with DSnoT: Acc. on test: 38.764%
+Pruning 46.9% with DSnoT: Acc. on test: 0.264%
+Pruning 53.6% with DSnoT: Acc. on test: 0.202%
+Pruning 60.3% with DSnoT: Acc. on test: 0.124%
+==========================================================================================================================
+SemCKD resnet50 for cifar100.
+Original Model accuracy: Acc. on test: 59.860%
+Pruning 10.0% with SemCKD (72.860% during train): Acc. on test: 1.000%
+Pruning 20.0% with SemCKD (72.410% during train): Acc. on test: 1.000%
+Pruning 29.9% with SemCKD (72.310% during train): Acc. on test: 1.000%
+Pruning 39.9% with SemCKD (72.830% during train): Acc. on test: 1.000%
+==========================================================================================================================
+SemCKD resnet50 for imagenette.
+Original Model accuracy: Acc. on test: 99.389%
+Pruning 10.0% with SemCKD (99.490% during train): Acc. on test: 99.465%
+Pruning 20.0% with SemCKD (99.414% during train): Acc. on test: 99.287%
+Pruning 29.9% with SemCKD (99.439% during train): Acc. on test: 99.363%
+Pruning 39.9% with SemCKD (99.338% during train): Acc. on test: 99.338%
+Pruning 49.9% with SemCKD (99.389% during train): Acc. on test: 99.312%
+Pruning 59.9% with SemCKD (99.210% during train): Acc. on test: 99.134%
+Pruning 69.8% with SemCKD (98.904% during train): Acc. on test: 98.854%
+Pruning 79.8% with SemCKD (97.732% during train): Acc. on test: 97.580%
+Pruning 89.8% with SemCKD (94.318% during train): Acc. on test: 94.166%
+==========================================================================================================================
+SemCKD resnet50 for tiny_imagenet.
+Original Model accuracy: Acc. on test: 58.960%
+Pruning 10.0% with SemCKD (0.500% during train): Acc. on test: 0.500%
+Pruning 20.0% with SemCKD (0.500% during train): Acc. on test: 0.500%
+==========================================================================================================================
+SemCKD resnet50 for imagenet1k.
+==========================================================================================================================
+SemCKD squeezenet for cifar100.
+Original Model accuracy: Acc. on test: 64.360%
+Pruning 10.0% with SemCKD (64.630% during train): Acc. on test: 64.590%
+Pruning 19.9% with SemCKD (64.130% during train): Acc. on test: 64.120%
+Pruning 29.9% with SemCKD (62.510% during train): Acc. on test: 62.480%
+Pruning 39.8% with SemCKD (58.840% during train): Acc. on test: 58.720%
+Pruning 49.8% with SemCKD (50.390% during train): Acc. on test: 50.320%
+Pruning 59.8% with SemCKD (36.610% during train): Acc. on test: 36.610%
+Pruning 69.7% with SemCKD (20.670% during train): Acc. on test: 20.630%
+Pruning 79.7% with SemCKD (3.730% during train): Acc. on test: 3.730%
+Pruning 89.6% with SemCKD (1.280% during train): Acc. on test: 1.240%
+==========================================================================================================================
+SemCKD squeezenet for imagenette.
+Original Model accuracy: Acc. on test: 95.210%
+Pruning 10.0% with SemCKD (95.108% during train): Acc. on test: 95.057%
+Pruning 19.9% with SemCKD (95.032% during train): Acc. on test: 94.981%
+Pruning 29.9% with SemCKD (93.911% during train): Acc. on test: 93.885%
+Pruning 39.8% with SemCKD (91.567% during train): Acc. on test: 91.516%
+Pruning 49.8% with SemCKD (88.153% during train): Acc. on test: 88.127%
+Pruning 59.8% with SemCKD (76.866% during train): Acc. on test: 76.739%
+Pruning 69.7% with SemCKD (57.401% during train): Acc. on test: 57.325%
+Pruning 79.7% with SemCKD (24.713% during train): Acc. on test: 24.637%
+Pruning 89.6% with SemCKD (14.344% during train): Acc. on test: 13.834%
+==========================================================================================================================
+SemCKD squeezenet for tiny_imagenet.
+Original Model accuracy: Acc. on test: 50.180%
+Pruning 10.0% with SemCKD (52.600% during train): Acc. on test: 52.470%
+Pruning 19.9% with SemCKD (52.010% during train): Acc. on test: 51.990%
+Pruning 29.9% with SemCKD (50.850% during train): Acc. on test: 50.760%
+Pruning 39.8% with SemCKD (47.550% during train): Acc. on test: 47.500%
+Pruning 49.8% with SemCKD (40.110% during train): Acc. on test: 40.110%
+Pruning 59.8% with SemCKD (26.770% during train): Acc. on test: 26.770%
+Pruning 69.7% with SemCKD (12.090% during train): Acc. on test: 12.090%
+Pruning 79.7% with SemCKD (0.960% during train): Acc. on test: 0.910%
+Pruning 89.7% with SemCKD (0.500% during train): Acc. on test: 0.450%
+==========================================================================================================================
+SemCKD squeezenet for imagenet1k.
+Original Model accuracy: Acc. on test: 54.838%
+Pruning 10.0% with SemCKD (55.050% during train): Acc. on test: 55.008%
+Pruning 19.9% with SemCKD (54.286% during train): Acc. on test: 54.240%
+Pruning 29.9% with SemCKD (52.080% during train): Acc. on test: 52.042%
+==========================================================================================================================
+SemCKD vit for cifar100.
+Original Model accuracy: Acc. on test: 81.980%
+Pruning 6.7% with SemCKD (73.420% during train): Acc. on test: 1.000%
+Pruning 13.3% with SemCKD (73.880% during train): Acc. on test: 1.000%
+Pruning 20.0% with SemCKD (72.960% during train): Acc. on test: 1.000%
+Pruning 26.7% with SemCKD (73.480% during train): Acc. on test: 1.000%
+Pruning 33.4% with SemCKD (72.300% during train): Acc. on test: 1.000%
+Pruning 40.0% with SemCKD (73.220% during train): Acc. on test: 1.000%
+Pruning 46.7% with SemCKD (70.480% during train): Acc. on test: 1.000%
+Pruning 53.4% with SemCKD (29.130% during train): Acc. on test: 1.000%
+Pruning 60.0% with SemCKD (26.110% during train): Acc. on test: 1.000%
+==========================================================================================================================
+SemCKD vit for imagenette.
+Original Model accuracy: Acc. on test: 99.898%
+Pruning 6.7% with SemCKD (99.898% during train): Acc. on test: 99.898%
+Pruning 13.3% with SemCKD (99.898% during train): Acc. on test: 99.898%
+Pruning 20.0% with SemCKD (99.873% during train): Acc. on test: 99.873%
+Pruning 26.7% with SemCKD (99.847% during train): Acc. on test: 99.847%
+Pruning 33.4% with SemCKD (99.796% during train): Acc. on test: 99.796%
+Pruning 40.0% with SemCKD (99.796% during train): Acc. on test: 99.796%
+Pruning 46.7% with SemCKD (99.720% during train): Acc. on test: 99.720%
+Pruning 53.4% with SemCKD (98.624% during train): Acc. on test: 98.497%
+Pruning 60.0% with SemCKD (87.312% during train): Acc. on test: 87.185%
+==========================================================================================================================
+SemCKD vit for tiny_imagenet.
+Original Model accuracy: Acc. on test: 84.310%
+Pruning 6.7% with SemCKD (87.960% during train): Acc. on test: 87.560%
+Pruning 13.3% with SemCKD (88.050% during train): Acc. on test: 87.560%
+Pruning 20.0% with SemCKD (87.890% during train): Acc. on test: 87.710%
+Pruning 26.7% with SemCKD (87.840% during train): Acc. on test: 87.570%
+Pruning 33.4% with SemCKD (87.940% during train): Acc. on test: 87.940%
+Pruning 40.0% with SemCKD (87.560% during train): Acc. on test: 87.200%
+Pruning 46.7% with SemCKD (86.630% during train): Acc. on test: 86.310%
+Pruning 53.4% with SemCKD (83.750% during train): Acc. on test: 83.410%
+Pruning 60.0% with SemCKD (75.520% during train): Acc. on test: 75.120%
+==========================================================================================================================
+SemCKD vit for imagenet1k.
+Original Model accuracy: Acc. on test: 80.004%
+Pruning 6.7% with SemCKD (79.472% during train): Acc. on test: 76.532%
+

@@ -99,20 +99,16 @@ def main():
 
 def main_worker(gpu, opt, model_t, model_s, train_data, test_data):
     global best_acc, total_time
+    best_acc = 0
     opt.gpu = int(gpu)
     opt.gpu_id = int(gpu)
-
-    if opt.gpu is not None:
-        print("Use GPU: {} for training".format(opt.gpu))
     
-    #model_s.prune(l1, rate=p_ratio)
+    #model_s.prune(l1, rate=opt.p_ratio)
     #model_s.apply_pruning()
 
     for image, label in train_data:
         data = image
         break
-
-    print('gathering features')
     model_t.eval()
     model_s.eval()
     feat_t, _ = model_t.get_the_features_and_forward(data)
@@ -132,7 +128,6 @@ def main_worker(gpu, opt, model_t, model_s, train_data, test_data):
         s_n = [f.shape[1] for f in feat_s[1:-1]]
         t_n = [f.shape[1] for f in feat_t[1:-1]]
         
-        print('doing SelfA')
         criterion_kd = SemCKDLoss()
         self_attention = SelfA(len(feat_s)-2, len(feat_t)-2, opt.batch_size, s_n, t_n, simple=opt.simple)
         module_list.append(self_attention)
@@ -152,42 +147,24 @@ def main_worker(gpu, opt, model_t, model_s, train_data, test_data):
         module_list.cuda()
         cudnn.benchmark = True
 
-    optimizer = optim.SGD(trainable_list.parameters(),
-                          lr=opt.learning_rate,
-                          momentum=opt.momentum,
-                          weight_decay=opt.weight_decay)
-
-    # validate teacher accuracy
-    teacher_acc = validate(test_data, model_t, criterion_cls, opt)
-
-    print('teacher accuracy: ', teacher_acc)
+    optimizer = optim.Adam(trainable_list.parameters(), lr=0.001, betas=(0.9,0.999), weight_decay=1e-3)
  
     # routine
     for epoch in range(1, opt.epochs + 1):
         torch.cuda.empty_cache()
 
-        adjust_learning_rate(epoch, opt, optimizer)
-        print("==> training...")
-
-        time1 = time.time()
-        train_acc = train(epoch, train_data, module_list, criterion_list, optimizer, opt)
-        time2 = time.time()
-            
-        print('train_acc', train_acc, epoch)
-        #print('train_loss', train_loss, epoch)
-
-        print('GPU %d validating' % (opt.gpu))
+        train(epoch, train_data, module_list, criterion_list, optimizer, opt)
+        opt.gpu
         test_acc = validate(test_data, model_s, criterion_cls, opt)        
-
-        print(' ** Acc@1 {:.3f}'.format(test_acc))
-        
-        print('test_acc', test_acc, epoch)
- 
         if best_acc < test_acc:
             best_acc = test_acc
+            epochs_without_improve = 0
+        else:
+            epochs_without_improve += 1
+            if epochs_without_improve > opt.patience:
+                return model_s, best_acc
     # This best accuracy is only for printing purpose.
-    print('best accuracy:', best_acc)
-    return model_s
+    return model_s, best_acc
 
 if __name__ == '__main__':
     main()

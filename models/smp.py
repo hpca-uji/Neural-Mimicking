@@ -29,7 +29,7 @@ from torch.nn import init
 from torch.autograd import Variable
 import torch.nn.functional as F
 import torch.nn.utils.prune as prune
-from torch.optim import AdamW
+from torch.optim import Adam
 
 def convert_to_smp(model):
     for layer in model.fc_layers:
@@ -379,7 +379,9 @@ class SMPTrainer:
                 },
             ]
 
-            self.optimizer = AdamW(optimizer_grouped_parameters, lr=self.args.learning_rate, eps=self.args.adam_epsilon)
+
+            self.optimizer = Adam(optimizer_grouped_parameters, lr=0.001, betas=(0.9,0.999), weight_decay=1e-3)
+            #self.optimizer = AdamW(optimizer_grouped_parameters, lr=self.args.learning_rate, eps=self.args.adam_epsilon)
         return self.optimizer
 
     def training_step(self, inputs, max_training_steps) -> torch.Tensor:
@@ -505,8 +507,6 @@ class SMPTrainer:
                 self.global_step+=1
                 #print('current epoch', e)
                 #print('current loss', loss.item())
-                if i == 70:
-                    break
             #self.adjust_lr(e, epochs)
     
     def adjust_lr(self, current_epoch, total_epoch):

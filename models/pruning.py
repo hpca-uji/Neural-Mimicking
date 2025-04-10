@@ -2,8 +2,9 @@ import torch
 import torch.nn as nn
 import torch.nn.utils.prune as prune
 import numpy as np
-import time
-from sklearn.linear_model import Lasso
+import scipy.optimize as opt
+from torch.autograd import Variable
+from torch.optim import LBFGS
 
 from .base import *
 
@@ -321,53 +322,58 @@ def nnrelief_paper(fc, pruning_rate=0.1, inputs=None, outputs=None):
         mask = mask[:,:-1]
     prune.custom_from_mask(fc, "weight", mask=mask.clone().detach())
 
-def solve_svd(A, b, rcond=0.001, device=None):
-    if isinstance(device, str):
-        device = torch.device(device)
-    A, b = torch.tensor(A, device=device), torch.tensor(b, device=device)
-    if device.type == "cuda":
-        # calculate the economy sVD for the data matrix x
-        u,s,vt = torch.linalg.svd(A, full_matrices=False, driver="gesvda")
-        # Mask to remove the zeroes
-        m = (torch.abs(s) / torch.max(torch.abs(s))) > rcond
-        u, s, vt = u[:,m], s[m], vt[m, :]
-        # if torch.allclose(torch.mm(torch.mm(u, torch.diag(s)), vt), A, rtol=rcond, atol=1):
-        #    print(A - torch.mm(torch.mm(u, torch.diag(s)), vt))
-        # solve Ax = b for the best possible approximate solution
-        # in terms of least squares
-        x = torch.matmul(vt.T, torch.matmul(torch.diag(1/s),torch.matmul(u.T, b)))
-        return x.cpu().detach().numpy()
-    sol = torch.linalg.lstsq(A, b, rcond=rcond, driver="gelsd") 
-    return sol[0].cpu().detach().numpy()
+def neural_collaboration_qr(fc, pruning_rate=0.1, inputs=None, outputs=None):
+    def solve_qr(A, b, rcond=0.001):
+        A, b = torch.tensor(A), torch.tensor(b)
+        sol = torch.linalg.lstsq(A, b, rcond=rcond, driver="gelsy") 
+        return sol[0].cpu().detach().numpy()
+    device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
+    w = fc.weight_orig.data.cpu().numpy()
+    mask = fc.weight_mask.data.cpu().numpy().astype(bool)
+    inputs = inputs.data.cpu().numpy().reshape((-1,inputs.shape[-1]))
+    outputs = outputs.data.cpu().numpy().reshape((-1,outputs.shape[-1]))
 
-def solve(a, b, rcond=0.01, device=None):
-    if isinstance(device, str):
-        device = torch.device(device)
-    if device.type == "cuda":
-        sol = torch.linalg.lstsq(torch.tensor(a, device=device), torch.tensor(b, device=device), rcond=rcond)[0]
-        return sol.cpu().detach().numpy()
-    sol = np.linalg.lstsq(a, b, rcond=rcond)
-    return sol[0]
+    w, mask = w.T, mask.T
+    nrows, ncols = w.shape
+    nsamples, ncols = outputs.shape
+    if inputs.shape[0] > nsamples:
+        inputs = inputs[:nsamples]
+    for i in range(ncols):
+        mask_col = mask[:, i]
+        a = np.copy(inputs[:, mask_col])
+        b = outputs[:,i]
+        if a.size < 1:
+            continue
+        w_new = solve_qr(a, b)
+        index_j = 0
+        for j in range(nrows):
+            if mask_col[j]:
+                w[j,i] = w_new[index_j]
+                index_j += 1
+            else:
+                w[j,i] = 0
+    
+    fc.weight_orig.data = torch.tensor(w.T, device=device)
 
-def solver_gradientdescent(A, b, x, mask, lr=0.1, minloss=0.001, maxiter=1000):
-    m = A.shape[0]
-    At = A.t()
-    lr = lr / m
-    minloss = minloss * 2 * m
-    for _ in range(maxiter):
-        hypothesis = torch.matmul(A, x)
-        loss = hypothesis - b
-        # cost = torch.sum(loss ** 2)
-        # if cost < minloss:
-        #     break
-        # avg gradient per example
-        gradient = torch.matmul(At, loss)
-        gradient = torch.clip(gradient, min=-1, max=1)
-        # update
-        x = x - lr * torch.mul(gradient, mask)
-    return x
-
-def neural_collaboration(fc, pruning_rate=0.1, inputs=None, outputs=None):
+def neural_collaboration_svd(fc, pruning_rate=0.1, inputs=None, outputs=None):
+    def solve_svd(A, b, rcond=0.001, device=None):
+        if isinstance(device, str):
+            device = torch.device(device)
+        A, b = torch.tensor(A, device=device), torch.tensor(b, device=device)
+        if device.type == "cuda":
+            # calculate the economy sVD for the data matrix x
+            u,s,vt = torch.linalg.svd(A, full_matrices=False, driver="gesvda")
+            # Mask to remove the zeroes
+            m = (torch.abs(s) / torch.max(torch.abs(s))) > rcond
+            u, s, vt = u[:,m], s[m], vt[m, :]
+            # if torch.allclose(torch.mm(torch.mm(u, torch.diag(s)), vt), A, rtol=rcond, atol=1):
+            #    print(A - torch.mm(torch.mm(u, torch.diag(s)), vt))
+            # solve Ax = b for the best possible approximate solution
+            # in terms of least squares
+            x = torch.matmul(vt.T, torch.matmul(torch.diag(1/s),torch.matmul(u.T, b)))
+            return x.cpu().detach().numpy()
+        sol = torch.linalg.lstsq(A, b, rcond=rcond, driver="gelsd") 
+        return sol[0].cpu().detach().numpy()
     device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
     w = fc.weight_orig.data.cpu().numpy()
     mask = fc.weight_mask.data.cpu().numpy().astype(bool)
@@ -396,16 +402,113 @@ def neural_collaboration(fc, pruning_rate=0.1, inputs=None, outputs=None):
     
     fc.weight_orig.data = torch.tensor(w.T, device=device)
 
-def neural_collaboration_parallel(fc, pruning_rate=0.1, inputs=None, outputs=None):      
+def neural_collaboration_sgd(fc, pruning_rate=0.1, inputs=None, outputs=None):     
+    def solver_gradientdescent(A, b, x, mask, lr=0.1, minloss=0.001, maxiter=1000):
+        m = A.shape[0]
+        At = A.t()
+        lr = lr / m
+        minloss = minloss * 2 * m
+        for _ in range(maxiter):
+            hypothesis = torch.matmul(A, x)
+            loss = hypothesis - b
+            # cost = torch.sum(loss ** 2)
+            # if cost < minloss:
+            #     break
+            # avg gradient per example
+            gradient = torch.matmul(At, loss)
+            gradient = torch.clip(gradient, min=-1, max=1)
+            # update
+            x = x - lr * torch.mul(gradient, mask)
+        return x 
     device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
     w = fc.weight_orig.data.to(device).t()
     mask = fc.weight_mask.data.to(device).t()
     w = torch.mul(w, mask)
     inputs = inputs.data.to(device).reshape((-1, inputs.shape[-1]))
     outputs = outputs.data.to(device).reshape((-1, outputs.shape[-1]))
+    if inputs.shape[0] > outputs.shape[0]:
+        inputs = inputs[:outputs.shape[0]]
     w_new = solver_gradientdescent(inputs, outputs, w, mask)
-    fc.weight_orig.data = torch.tensor(w_new.t(), device=device)
+    fc.weight_orig.data = w_new.t().clone().detach().to(device)
 
+def neural_collaboration_lbfgs_slow(fc, pruning_rate=0.1, inputs=None, outputs=None):
+    def solver_lbfgs(A, b, x, mask, tol=1e-3, maxiter=10):
+        def masked_loss_and_grad(v):
+            v_masked = torch.mul(torch.tensor(v, dtype=A.dtype), mask)
+            residual = torch.matmul(A, v_masked) - b
+            loss = torch.sum(residual ** 2).item()
+            grad = 2 * torch.matmul(A.t(), residual).cpu().numpy() * mask.cpu().numpy()
+            return loss, grad
+
+        x_np = x.cpu().numpy()
+        result = opt.minimize(masked_loss_and_grad, x_np, method='L-BFGS-B', jac=True, tol=tol, options={'maxiter': maxiter})
+        #if not result.success:
+        #    print(f"L-BFGS did not converge. Message: {result.message}")
+
+        return torch.tensor(result.x, dtype=A.dtype, device=A.device)
+
+    device = torch.device('cpu')
+    w = fc.weight_orig.data.to(device).t()
+    mask = fc.weight_mask.data.to(device).t()
+    w = torch.mul(w, mask)
+    inputs = inputs.data.to(device).reshape((-1, inputs.shape[-1]))
+    outputs = outputs.data.to(device).reshape((-1, outputs.shape[-1]))
+    if inputs.shape[0] > outputs.shape[0]:
+        inputs = inputs[:outputs.shape[0]]
+    
+    for i in range(w.shape[1]):
+        w[:,i] = solver_lbfgs(inputs, outputs[:,i], w[:,i], mask[:,i])
+    device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
+    fc.weight_orig.data = w.t().clone().detach().to(device)
+
+def neural_collaboration_lbfgs(fc, pruning_rate=0.1, inputs=None, outputs=None):
+    def solver_lbfgs(A, b, x, mask, tol=1e-3, maxiter=10):
+        x = Variable(x.clone(), requires_grad=True)
+        optimizer = LBFGS([x], tolerance_grad=tol)
+        def masked_loss_and_grad(v):
+            v_masked = torch.mul(torch.tensor(v, dtype=A.dtype), mask)
+            residual = torch.matmul(A, v_masked) - b
+            loss = torch.sum(residual ** 2).item()
+            grad = 2 * torch.matmul(A.t(), residual) * mask
+            return loss, grad
+
+        def closure():
+            loss, grad = masked_loss_and_grad(x)
+            x.grad = grad
+            return loss
+
+        for _ in range(0, maxiter):
+            optimizer.step(closure)
+
+        return torch.tensor(x, dtype=A.dtype, device=A.device)
+
+    device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
+    w = fc.weight_orig.data.to(device).t()
+    mask = fc.weight_mask.data.to(device).t()
+    w = torch.mul(w, mask)
+    inputs = inputs.data.to(device).reshape((-1, inputs.shape[-1]))
+    outputs = outputs.data.to(device).reshape((-1, outputs.shape[-1]))
+    if inputs.shape[0] > outputs.shape[0]:
+        inputs = inputs[:outputs.shape[0]]
+
+    w = solver_lbfgs(inputs, outputs, w, mask)
+    fc.weight_orig.data = w.t().clone().detach().to(device)
+
+def exact_rate(w, pruning_rate):
+    q = np.quantile(w, pruning_rate, overwrite_input=False)
+    mask_low = w >= q
+    mask_high = w > q
+    mask_equals = mask_low ^ mask_high
+    n_equals = np.count_nonzero(mask_equals)
+    if (n_equals / w.size) > 0.05:
+        remaining_percentage = (pruning_rate * w.size - w.size + np.count_nonzero(mask_low)) / n_equals
+        mask_random = np.random.rand(*w.shape) < remaining_percentage
+        mask_equals = mask_equals * mask_random
+        mask_high = mask_low * (mask_equals - 1)
+    return mask_high
+
+
+'''
 def lasso(fc, pruning_rate=0.1, inputs=None, outputs=None):   
     device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
     inputs = inputs.data.cpu().numpy().reshape((-1,inputs.shape[-1]))
@@ -438,15 +541,63 @@ def lasso(fc, pruning_rate=0.1, inputs=None, outputs=None):
     if fit_intercept:
         fc.bias_orig.data = torch.tensor(bias, device=device)
 
-def exact_rate(w, pruning_rate):
-    q = np.quantile(w, pruning_rate, overwrite_input=False)
-    mask_low = w >= q
-    mask_high = w > q
-    mask_equals = mask_low ^ mask_high
-    n_equals = np.count_nonzero(mask_equals)
-    if (n_equals / w.size) > 0.05:
-        remaining_percentage = (pruning_rate * w.size - w.size + np.count_nonzero(mask_low)) / n_equals
-        mask_random = np.random.rand(*w.shape) < remaining_percentage
-        mask_equals = mask_equals * mask_random
-        mask_high = mask_low * (mask_equals - 1)
-    return mask_high
+def neural_collaboration_gmres(fc, pruning_rate=0.1, inputs=None, outputs=None):
+    def solver_gmres(A, b, x, mask, tol=1e-3, maxiter=1000):
+        def masked_matvec(v):
+            v_masked = torch.mul(torch.tensor(v, dtype=A.dtype, device=A.device), mask)
+            result = torch.matmul(A, v_masked).cpu().numpy()
+            return result
+        
+        A_op = LinearOperator((A.shape[0], A.shape[1]), matvec=masked_matvec)
+        
+        x_np = x.cpu().numpy()
+        b_np = b.cpu().numpy()
+
+        x_new, exit_code = gmres(A_op, b_np, x0=x_np, tol=tol, maxiter=maxiter)
+        if exit_code != 0:
+            print(f"GMRES did not converge. Exit code: {exit_code}")
+
+        return torch.tensor(x_new, dtype=A.dtype, device=A.device)
+
+    device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
+    w = fc.weight_orig.data.to(device).t()
+    mask = fc.weight_mask.data.to(device).t()
+    w = torch.mul(w, mask)
+    inputs = inputs.data.to(device).reshape((-1, inputs.shape[-1]))
+    outputs = outputs.data.to(device).reshape((-1, outputs.shape[-1]))
+    if inputs.shape[0] > outputs.shape[0]:
+        inputs = inputs[:outputs.shape[0]]
+    
+    for i in range(w.shape[1]):
+        w[:,i] = solver_gmres(inputs, outputs[:,i], w[:,i], mask[:,i])
+    fc.weight_orig.data = torch.tensor(w.t(), device=device)
+
+def neural_collaboration_cg(fc, pruning_rate=0.1, inputs=None, outputs=None):
+    def solver_cg(A, b, x, mask, tol=1e-3, maxiter=1000):
+        def masked_matvec(v):
+            v_masked = torch.mul(torch.tensor(v, dtype=A.dtype), mask)
+            result = torch.matmul(A, v_masked).cpu().numpy()
+            return result
+        
+        A_op = LinearOperator((A.shape[0], A.shape[1]), matvec=masked_matvec)
+        
+        x_np = x.cpu().numpy()
+        b_np = b.cpu().numpy()
+
+        x_new, exit_code = cg(A_op, b_np, x0=x_np, tol=tol, maxiter=maxiter)
+        if exit_code != 0:
+            print(f"Conjugate Gradient did not converge. Exit code: {exit_code}")
+
+        return torch.tensor(x_new, dtype=A.dtype, device=A.device)
+
+    device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
+    w = fc.weight_orig.data.to(device).t()
+    mask = fc.weight_mask.data.to(device).t()
+    w = torch.mul(w, mask)
+    inputs = inputs.data.to(device).reshape((-1, inputs.shape[-1]))
+    outputs = outputs.data.to(device).reshape((-1, outputs.shape[-1]))
+    
+    w_new = solver_cg(inputs, outputs, w, mask)
+    fc.weight_orig.data = torch.tensor(w_new.t(), device=device)
+
+'''

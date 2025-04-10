@@ -22,8 +22,8 @@ def prepare_model(model):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('--nsamples', type=int, default=1000, help='Number of calibration samples.')
-    parser.add_argument("--initial_method", type=str, default="sparsegpt", choices=["wanda", "sparsegpt", "magnitude"])
+    parser.add_argument('--nsamples', type=int, default=2000, help='Number of calibration samples.')
+    parser.add_argument("--initial_method", type=str, default="wanda", choices=["wanda", "sparsegpt", "magnitude"])
     parser.add_argument('--max_cycle_time', type=int, default=10000, help='Max cycle time.')
     parser.add_argument('--update_threshold', type=float, default=0.1, help='update threshold.')
     parser.add_argument('--pow_of_var_regrowing', type=float, default=2, help='The power of variance.')

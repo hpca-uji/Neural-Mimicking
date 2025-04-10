@@ -80,15 +80,14 @@ def train_distill(epoch, train_loader, module_list, criterion_list, optimizer, o
         optimizer.step()        
 
         # print info
-        print('Epoch: [{0}][{1}/{2}]\t'
-                'GPU {3}\t'
-                'Time {batch_time.val:.3f} ({batch_time.avg:.3f})\t'
-                'Data {data_time.val:.3f} ({data_time.avg:.3f})\t'
-                'Loss {loss.avg:.4f}\t'
-                'Acc@1 {4}'.format(
-                epoch, idx, n_batch, opt.gpu, acc_tr, loss=losses,
-                batch_time=batch_time, data_time=data_time))
-        break
+        # print('Epoch: [{0}][{1}/{2}]\t'
+        #         'GPU {3}\t'
+        #         'Time {batch_time.val:.3f} ({batch_time.avg:.3f})\t'
+        #         'Data {data_time.val:.3f} ({data_time.avg:.3f})\t'
+        #         'Loss {loss.avg:.4f}\t'
+        #         'Acc@1 {4}'.format(
+        #         epoch, idx, n_batch, opt.gpu, acc_tr, loss=losses,
+        #         batch_time=batch_time, data_time=data_time))
     return acc_tr
 
 

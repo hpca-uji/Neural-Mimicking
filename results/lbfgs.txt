@@ -1,0 +1,159 @@
+===========================================================================================================================
+resnet50 Transfer learning for cifar100.
+Samples for collab: 2000. Store-outputs-factor: 100. LR: 0.001. Max Epochs: 50
+Pruning 10.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 59.820%
+Pruning 20.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 59.870%
+Pruning 29.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 59.530%
+Pruning 39.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 59.650%
+Pruning 49.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 59.160%
+Pruning 59.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 58.630%
+Pruning 69.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 55.320%
+Pruning 79.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 49.080%
+Pruning 89.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 27.190%
+===========================================================================================================================
+resnet50 Transfer learning for imagenette.
+Samples for collab: 2000. Store-outputs-factor: 100. LR: 0.001. Max Epochs: 50
+Pruning 10.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 99.389%
+Pruning 20.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 99.414%
+Pruning 29.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 99.439%
+Pruning 39.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 99.363%
+Pruning 49.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 99.287%
+Pruning 59.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 99.261%
+Pruning 69.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 98.726%
+Pruning 79.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 98.420%
+Pruning 89.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 92.331%
+===========================================================================================================================
+resnet50 Transfer learning for tiny_imagenet.
+Samples for collab: 2000. Store-outputs-factor: 100. LR: 0.001. Max Epochs: 50
+Pruning 10.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 58.960%
+Pruning 20.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 58.890%
+Pruning 29.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 58.810%
+Pruning 39.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 58.790%
+Pruning 49.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 58.420%
+Pruning 59.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 57.020%
+Pruning 69.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 54.230%
+Pruning 79.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 44.390%
+Pruning 89.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 17.310%
+===========================================================================================================================
+resnet50 Transfer learning for imagenet1k.
+Samples for collab: 2000. Store-outputs-factor: 100. LR: 0.001. Max Epochs: 50
+Pruning 10.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 74.534%
+Pruning 20.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 74.492%
+Pruning 29.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 74.396%
+Pruning 39.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 74.244%
+Pruning 49.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 73.990%
+Pruning 59.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 73.272%
+Pruning 69.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 71.652%
+Pruning 79.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 65.292%
+Pruning 89.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 14.824%
+===========================================================================================================================
+squeezenet Transfer learning for cifar100.
+Samples for collab: 2000. Store-outputs-factor: 100. LR: 0.001. Max Epochs: 50
+Pruning 10.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 64.320%
+Pruning 19.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 64.060%
+Pruning 29.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 63.900%
+Pruning 39.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 63.720%
+Pruning 49.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 61.960%
+Pruning 59.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 59.600%
+Pruning 69.7% with l1 + neural_collaboration_lbfgs: Acc. on test: 52.740%
+Pruning 79.7% with l1 + neural_collaboration_lbfgs: Acc. on test: 33.370%
+Pruning 89.6% with l1 + neural_collaboration_lbfgs: Acc. on test: 4.660%
+===========================================================================================================================
+squeezenet Transfer learning for imagenette.
+Samples for collab: 2000. Store-outputs-factor: 100. LR: 0.001. Max Epochs: 50
+Pruning 10.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 95.159%
+Pruning 19.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 95.108%
+Pruning 29.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 95.006%
+Pruning 39.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 94.803%
+Pruning 49.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 94.013%
+Pruning 59.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 93.325%
+Pruning 69.7% with l1 + neural_collaboration_lbfgs: Acc. on test: 91.338%
+Pruning 79.7% with l1 + neural_collaboration_lbfgs: Acc. on test: 81.707%
+Pruning 89.6% with l1 + neural_collaboration_lbfgs: Acc. on test: 37.656%
+===========================================================================================================================
+squeezenet Transfer learning for tiny_imagenet.
+Samples for collab: 2000. Store-outputs-factor: 100. LR: 0.001. Max Epochs: 50
+Pruning 10.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 50.130%
+Pruning 19.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 50.020%
+Pruning 29.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 49.940%
+Pruning 39.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 49.270%
+Pruning 49.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 47.420%
+Pruning 59.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 44.680%
+Pruning 69.7% with l1 + neural_collaboration_lbfgs: Acc. on test: 37.080%
+Pruning 79.7% with l1 + neural_collaboration_lbfgs: Acc. on test: 18.790%
+Pruning 89.7% with l1 + neural_collaboration_lbfgs: Acc. on test: 1.680%
+===========================================================================================================================
+squeezenet Transfer learning for imagenet1k.
+Samples for collab: 2000. Store-outputs-factor: 100. LR: 0.001. Max Epochs: 50
+Pruning 10.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 54.738%
+Pruning 19.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 54.750%
+Pruning 29.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 54.260%
+Pruning 39.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 52.986%
+Pruning 49.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 51.130%
+Pruning 59.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 46.428%
+Pruning 69.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 34.548%
+Pruning 79.7% with l1 + neural_collaboration_lbfgs: Acc. on test: 11.928%
+Pruning 89.7% with l1 + neural_collaboration_lbfgs: Acc. on test: 0.432%
+===========================================================================================================================
+WITH RANDOM DATASET AS COLLAB DATASET (BAD)
+squeezenet Transfer learning for tiny_imagenet.
+Samples for collab: 2000. Store-outputs-factor: 100. LR: 0.001. Max Epochs: 50
+Pruning 10.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 49.920%
+Pruning 19.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 47.160%
+Pruning 29.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 36.400%
+Pruning 39.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 14.550%
+Pruning 49.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 6.980%
+===========================================================================================================================
+vit Transfer learning for cifar100.
+Samples for collab: 2000. Store-outputs-factor: 100. LR: 0.001. Max Epochs: 50
+Pruning 6.7% with l1 + neural_collaboration_lbfgs_slow: Acc. on test: 81.940%
+Pruning 13.3% with l1 + neural_collaboration_lbfgs_slow: Acc. on test: 81.940%
+Pruning 20.0% with l1 + neural_collaboration_lbfgs_slow: Acc. on test: 81.750%
+Pruning 26.7% with l1 + neural_collaboration_lbfgs_slow: Acc. on test: 81.760%
+Pruning 33.4% with l1 + neural_collaboration_lbfgs: Acc. on test: 81.330%
+Pruning 40.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 80.790%
+Pruning 46.7% with l1 + neural_collaboration_lbfgs: Acc. on test: 79.210%
+Pruning 53.4% with l1 + neural_collaboration_lbfgs: Acc. on test: 74.750%
+Pruning 60.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 49.670%
+===========================================================================================================================
+vit Transfer learning for imagenette.
+Samples for collab: 2000. Store-outputs-factor: 100. LR: 0.001. Max Epochs: 50
+Pruning 6.7% with l1 + neural_collaboration_lbfgs_slow: Acc. on test: 99.898%
+Pruning 13.3% with l1 + neural_collaboration_lbfgs_slow: Acc. on test: 99.898%
+Pruning 20.0% with l1 + neural_collaboration_lbfgs_slow: Acc. on test: 99.898%
+Pruning 26.7% with l1 + neural_collaboration_lbfgs_slow: Acc. on test: 99.898%
+Pruning 33.4% with l1 + neural_collaboration_lbfgs: Acc. on test: 99.847%
+Pruning 40.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 99.847%
+Pruning 46.7% with l1 + neural_collaboration_lbfgs: Acc. on test: 99.745%
+Pruning 53.4% with l1 + neural_collaboration_lbfgs: Acc. on test: 99.363%
+Pruning 60.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 94.955%
+===========================================================================================================================
+vit Transfer learning for tiny_imagenet.
+Samples for collab: 2000. Store-outputs-factor: 100. LR: 0.001. Max Epochs: 50
+Pruning 6.7% with l1 + neural_collaboration_lbfgs_slow: Acc. on test: 84.160%
+Pruning 13.3% with l1 + neural_collaboration_lbfgs_slow: Acc. on test: 84.160%
+Pruning 20.0% with l1 + neural_collaboration_lbfgs_slow: Acc. on test: 84.170%
+Pruning 26.7% with l1 + neural_collaboration_lbfgs_slow: Acc. on test: 84.040%
+Pruning 33.4% with l1 + neural_collaboration_lbfgs: Acc. on test: 83.250%
+Pruning 40.0% with l1 + neural_collaboration_lbfgs: Acc. on test: 82.170%
+Pruning 46.7% with l1 + neural_collaboration_lbfgs: Acc. on test: 79.620%
+Pruning 53.4% with l1 + neural_collaboration_lbfgs: Acc. on test: 70.920%
+Pruning 60.1% with l1 + neural_collaboration_lbfgs: Acc. on test: 32.010%
+===========================================================================================================================
+vit Transfer learning for imagenet1k.
+Samples for collab: 2000. Store-outputs-factor: 100. LR: 0.001. Max Epochs: 50
+Model accuracy: Acc. on test: 80.004%
+Pruning 6.7% with l1 + neural_collaboration_lbfgs: Acc. on test: 79.986%
+Pruning 13.4% with l1 + neural_collaboration_lbfgs: Acc. on test: 79.968%
+Pruning 20.1% with l1 + neural_collaboration_lbfgs: Acc. on test: 79.942%
+Pruning 26.8% with l1 + neural_collaboration_lbfgs: Acc. on test: 79.782%
+Pruning 33.5% with l1 + neural_collaboration_lbfgs: Acc. on test: 79.364%
+Pruning 40.2% with l1 + neural_collaboration_lbfgs: Acc. on test: 78.226%
+Pruning 46.9% with l1 + neural_collaboration_lbfgs: Acc. on test: 74.434%
+Pruning 53.6% with l1 + neural_collaboration_lbfgs: Acc. on test: 58.944%
+Pruning 60.3% with l1 + neural_collaboration_lbfgs: Acc. on test: 8.984%
+===========================================================================================================================
+===========================================================================================================================
+
+
+

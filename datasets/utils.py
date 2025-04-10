@@ -1,4 +1,5 @@
 import torch
+from torch.utils.data import DataLoader, TensorDataset
 
 def get_n_inputs_from_dataloader(dataloader, n):
     """
@@ -59,4 +60,33 @@ def get_balanced_batch_images(dataloader, batch_size, num_classes=10):
     return batch_samples
 
 
+def create_random_dataloader(dataloader):
+    # Extract batch size and data specs
+    batch_size = dataloader.batch_size
+    device = torch.device("cpu")
+
+    # Collect input-output shapes
+    data_shapes = []
+    for batch in dataloader:
+        if isinstance(batch, (list, tuple)):
+            shapes = [(tensor.shape, tensor.dtype) for tensor in batch]
+        else:
+            shapes = [(batch.shape, batch.dtype)]
+        data_shapes = shapes
+        break
+
+    # Generate random data matching original shapes
+    random_data = []
+    for shape, dtype in data_shapes:
+        if torch.is_floating_point(torch.empty((), dtype=dtype)):
+            tensor = torch.randn(*shape, dtype=dtype, device=device)
+        else:
+            tensor = torch.randint(0, 10, shape, dtype=dtype, device=device)
+        random_data.append(tensor)
+
+    # Create new DataLoader with random data
+    random_dataset = TensorDataset(*random_data)
+    random_dataloader = DataLoader(random_dataset, batch_size=batch_size, shuffle=True)
+    
+    return random_dataloader
 

@@ -52,40 +52,6 @@ def check_sparsity(model):
 
     return float(count) / total_params
 
-
-def prepare_calibration_input(args, model, dataloader, device):
-    layers = [model.layer1, model.layer2, model.layer3]
-
-    dtype = next(iter(model.parameters())).dtype
-    inps = torch.zeros(
-        (args.nsamples, model.seqlen, model.config.hidden_size),
-        dtype=dtype,
-        device=device,
-    )
-    inps.requires_grad = False
-    cache = {"i": 0}
-
-    class Catcher(nn.Module):
-        def __init__(self, module):
-            super().__init__()
-            self.module = module
-
-        def forward(self, inp, **kwargs):
-            inps[cache["i"]] = inp
-            cache["i"] += 1
-            raise ValueError
-
-    layers[0] = Catcher(layers[0])
-    for batch in dataloader:
-        try:
-            model(batch[0].to(device))
-        except ValueError:
-            pass
-    layers[0] = layers[0].module
-    outs = torch.zeros_like(inps)
-    return inps, outs
-
-
 def return_reorder_indice(input_tensor):
     """
     For instance:
@@ -132,8 +98,8 @@ def return_reorder_indice(input_tensor):
 
     return reorder_indice
 
-
 def prune_DSnoT(args, model, dataloader, device=torch.device("cuda:0")):
+    layers = [model.layer1, model.layer2, model.layer3]
     layers = [model.layer1, model.layer2, model.layer3]
     for i in range(len(layers)):
         layer = layers[i]
