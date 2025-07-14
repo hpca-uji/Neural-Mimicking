@@ -173,8 +173,6 @@ def lobs_woodfury(fc, pruning_rate=0.1, inputs=None, outputs=None):
     i = 0
     for b in range(batch_size):
         inp = inputs[b]
-        # denominator: [1,100] x [100,100] x [100,1]
-        # numerator: [100,100] x [100,1] x [1,100] x [100,100]
         aux = torch.matmul(inp, hessian)
         denominator = batch_size + torch.matmul(aux, inp.t())
         numerator = torch.matmul(torch.matmul(hessian, inp.t()),aux)
@@ -266,10 +264,6 @@ def lobs(fc, pruning_rate=0.1, inputs=None, outputs=None):
     fc.weight.data = wb
     prune.custom_from_mask(fc, "weight", mask=mask.clone().detach())
 
-def taylor_expansion(fc, pruning_rate=0.1, inputs=None, outputs=None):
-    # https://github.com/NVlabs/Taylor_pruning
-    pass
-
 def nnrelief(fc, pruning_rate=0.1, inputs=None, outputs=None):
     device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
     inputs = inputs.cpu().numpy()
@@ -322,7 +316,7 @@ def nnrelief_paper(fc, pruning_rate=0.1, inputs=None, outputs=None):
         mask = mask[:,:-1]
     prune.custom_from_mask(fc, "weight", mask=mask.clone().detach())
 
-def neural_collaboration_qr(fc, pruning_rate=0.1, inputs=None, outputs=None):
+def neural_mimicking_qr(fc, pruning_rate=0.1, inputs=None, outputs=None):
     def solve_qr(A, b, rcond=0.001):
         A, b = torch.tensor(A), torch.tensor(b)
         sol = torch.linalg.lstsq(A, b, rcond=rcond, driver="gelsy") 
@@ -355,7 +349,7 @@ def neural_collaboration_qr(fc, pruning_rate=0.1, inputs=None, outputs=None):
     
     fc.weight_orig.data = torch.tensor(w.T, device=device)
 
-def neural_collaboration_svd(fc, pruning_rate=0.1, inputs=None, outputs=None):
+def neural_mimicking_svd(fc, pruning_rate=0.1, inputs=None, outputs=None):
     def solve_svd(A, b, rcond=0.001, device=None):
         if isinstance(device, str):
             device = torch.device(device)
@@ -402,7 +396,7 @@ def neural_collaboration_svd(fc, pruning_rate=0.1, inputs=None, outputs=None):
     
     fc.weight_orig.data = torch.tensor(w.T, device=device)
 
-def neural_collaboration_sgd(fc, pruning_rate=0.1, inputs=None, outputs=None):     
+def neural_mimicking_sgd(fc, pruning_rate=0.1, inputs=None, outputs=None):     
     def solver_gradientdescent(A, b, x, mask, lr=0.1, minloss=0.001, maxiter=1000):
         m = A.shape[0]
         At = A.t()
@@ -431,7 +425,7 @@ def neural_collaboration_sgd(fc, pruning_rate=0.1, inputs=None, outputs=None):
     w_new = solver_gradientdescent(inputs, outputs, w, mask)
     fc.weight_orig.data = w_new.t().clone().detach().to(device)
 
-def neural_collaboration_lbfgs_slow(fc, pruning_rate=0.1, inputs=None, outputs=None):
+def neural_mimicking_lbfgs_slow(fc, pruning_rate=0.1, inputs=None, outputs=None):
     def solver_lbfgs(A, b, x, mask, tol=1e-3, maxiter=10):
         def masked_loss_and_grad(v):
             v_masked = torch.mul(torch.tensor(v, dtype=A.dtype), mask)
@@ -461,7 +455,7 @@ def neural_collaboration_lbfgs_slow(fc, pruning_rate=0.1, inputs=None, outputs=N
     device = torch.device('cuda' if fc.weight.is_cuda else 'cpu')
     fc.weight_orig.data = w.t().clone().detach().to(device)
 
-def neural_collaboration_lbfgs(fc, pruning_rate=0.1, inputs=None, outputs=None):
+def neural_mimicking_lbfgs(fc, pruning_rate=0.1, inputs=None, outputs=None):
     def solver_lbfgs(A, b, x, mask, tol=1e-3, maxiter=10):
         x = Variable(x.clone(), requires_grad=True)
         optimizer = LBFGS([x], tolerance_grad=tol)
@@ -541,7 +535,7 @@ def lasso(fc, pruning_rate=0.1, inputs=None, outputs=None):
     if fit_intercept:
         fc.bias_orig.data = torch.tensor(bias, device=device)
 
-def neural_collaboration_gmres(fc, pruning_rate=0.1, inputs=None, outputs=None):
+def neural_mimicking_gmres(fc, pruning_rate=0.1, inputs=None, outputs=None):
     def solver_gmres(A, b, x, mask, tol=1e-3, maxiter=1000):
         def masked_matvec(v):
             v_masked = torch.mul(torch.tensor(v, dtype=A.dtype, device=A.device), mask)
@@ -572,7 +566,7 @@ def neural_collaboration_gmres(fc, pruning_rate=0.1, inputs=None, outputs=None):
         w[:,i] = solver_gmres(inputs, outputs[:,i], w[:,i], mask[:,i])
     fc.weight_orig.data = torch.tensor(w.t(), device=device)
 
-def neural_collaboration_cg(fc, pruning_rate=0.1, inputs=None, outputs=None):
+def neural_mimicking_cg(fc, pruning_rate=0.1, inputs=None, outputs=None):
     def solver_cg(A, b, x, mask, tol=1e-3, maxiter=1000):
         def masked_matvec(v):
             v_masked = torch.mul(torch.tensor(v, dtype=A.dtype), mask)
