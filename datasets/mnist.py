@@ -15,10 +15,10 @@ def load_mnist(batch_size=64, size=28, n_samples=None):
 
     num_classes = 10
     # Datasets
-    trainset = torchvision.datasets.MNIST(root='./data', train=True, download=True, transform=transform)
+    trainset = torchvision.datasets.MNIST(root='./data', train=True, download=False, transform=transform)
     if n_samples is not None:
         trainset = get_reduced_dataset(trainset, n_samples)
-    testset = torchvision.datasets.MNIST(root='./data', train=False, download=True, transform=transform)
+    testset = torchvision.datasets.MNIST(root='./data', train=False, download=False, transform=transform)
 
     # Dataloaders
     trainloader = torch.utils.data.DataLoader(trainset, batch_size=batch_size, shuffle=True, 

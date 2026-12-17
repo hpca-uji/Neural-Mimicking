@@ -38,6 +38,7 @@ class MaskedLinear(nn.Linear):
     If needed, a score matrix is created to store the importance of each associated weight.
     """
 
+    _smp_dict_io = True
     global_topk = False
     not_use_mask = False
     custom_mask = None

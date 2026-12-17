@@ -144,42 +144,68 @@ def list_models():
     for m in torchvision.models.get_model_weights("vit_b_16"):
         print(m)
 
-def create_resnet18_transferlearning(num_classes=10):
+def load_finetuned_flat_weights(model, checkpoint_path):
+    """
+    Carga un checkpoint de finetune.py (dict con 'model_state_dict' plano, mismos nombres
+    que torchvision) en el modelo TODAVÍA SIN envolver en PruningModel/FCPrune. Hay que
+    hacerlo aquí, antes de convert_model(): una vez envuelto, cada Conv2d/Linear pasa a
+    vivir dentro de FCPrune/Conv2dIm2Col con nombres y (para las conv) formas distintas
+    (aplanadas vía weights_unfold), así que un load_state_dict directo sobre el modelo ya
+    envuelto no encuentra ninguna clave en común y falla en silencio con strict=False.
+    convert_model() ya copia los pesos de cada submódulo al construir su wrapper, así que
+    cargarlos aquí antes es suficiente para que sobrevivan al envoltorio.
+    """
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
+    model.load_state_dict(checkpoint['model_state_dict'])
+    return checkpoint.get('accuracy', None)
+
+def create_resnet18_transferlearning(num_classes=10, checkpoint_path=None):
     m = torchvision.models.resnet18(weights="IMAGENET1K_V1")
     if num_classes != 1000:
         m = replace_top(m, "fc", num_classes)
+    if checkpoint_path is not None:
+        load_finetuned_flat_weights(m, checkpoint_path)
     m = convert_model(m)
     m.last_layer = m.model.fc
     return m
 
-def create_resnet50_transferlearning(num_classes=10):
-    m = torchvision.models.resnet50()
+def create_resnet50_transferlearning(num_classes=10, checkpoint_path=None):
+    m = torchvision.models.resnet50(weights="IMAGENET1K_V1")
     if num_classes != 1000:
         m = replace_top(m, "fc", num_classes)
+    if checkpoint_path is not None:
+        load_finetuned_flat_weights(m, checkpoint_path)
     m = convert_model(m)
     m.last_layer = m.model.fc
     return m
 
-def create_alexnet_transferlearning(num_classes=10):
+def create_alexnet_transferlearning(num_classes=10, checkpoint_path=None):
     m = torchvision.models.alexnet(weights="IMAGENET1K_V1")
     if num_classes != 1000:
         m = replace_top(m, "classifier.6", num_classes)
+    if checkpoint_path is not None:
+        load_finetuned_flat_weights(m, checkpoint_path)
     m = convert_model(m)
     m.last_layer = m.model.classifier[6]
     return m
 
-def create_squeezenet1_1_transferlearning(num_classes=10):
-    m = torchvision.models.squeezenet1_1()
+def create_squeezenet1_1_transferlearning(num_classes=10, checkpoint_path=None):
+    m = torchvision.models.squeezenet1_1(weights="IMAGENET1K_V1")
     if num_classes != 1000:
         m = replace_top_conv(m, "classifier.1", num_classes)
+    if checkpoint_path is not None:
+        load_finetuned_flat_weights(m, checkpoint_path)
     m = convert_model(m)
     m.last_layer = m.model.classifier[1]
     return m
 
-def create_vit_transferlearning(num_classes=10):
+def create_vit_transferlearning(num_classes=10, checkpoint_path=None):
     m = torchvision.models.vit_b_16(weights="IMAGENET1K_V1")
     if num_classes != 1000:
         m = replace_top(m, "heads.head", num_classes)
+    if checkpoint_path is not None:
+        load_finetuned_flat_weights(m, checkpoint_path)
     m = convert_model(m)
     m.last_layer = m.model.heads.head
     return m

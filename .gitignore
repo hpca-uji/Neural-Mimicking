@@ -1,5 +1,20 @@
 *.pyc
+__pycache__/
 .DS_Store
+.claude/
+
+# Data, checkpoints and experiment outputs
 /data
 /weights
-*/__pycache__
+/results
+/out
+*.pth
+*.jsonl
+
+# Private or paper-only material
+/datasets/download.sh
+*.slurm
+/paper
+/figures
+/plots
+/old

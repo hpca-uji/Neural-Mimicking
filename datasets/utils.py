@@ -1,7 +1,14 @@
+import os
+import warnings
 import torch
 from torch.utils.data import DataLoader, TensorDataset
 
-def get_n_inputs_from_dataloader(dataloader, n):
+# Root folder of the datasets. Override it with the DATA_DIR environment variable.
+DATA_DIR = os.environ.get("DATA_DIR", "./data")
+if not os.path.isdir(DATA_DIR):
+    warnings.warn(f"DATA_DIR '{DATA_DIR}' does not exist.", UserWarning)
+
+def get_n_samples_from_dataloader(dataloader, n):
     """
     Function to fetch n samples from a DataLoader.
 

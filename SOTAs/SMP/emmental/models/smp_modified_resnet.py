@@ -93,6 +93,11 @@ class Bottleneck(nn.Module):
     # This variant is also known as ResNet V1.5 and improves accuracy according to
     # https://ngc.nvidia.com/catalog/model-scripts/nvidia:resnet_50_v1_5_for_pytorch.
 
+    # Its forward() already consumes/produces the {'x','threshold'} dict via its SMP_*
+    # children (conv/bn/relu/shortcut), so the generic Sequential adapter used for layer1..4
+    # (see torchvision_transferlearning._smp_sequential_forward) can call it directly.
+    _smp_dict_io = True
+
     expansion: int = 4
 
     def __init__(

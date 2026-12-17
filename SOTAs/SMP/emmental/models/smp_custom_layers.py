@@ -3,6 +3,9 @@ from .base import *
 from .pruning import FCPrune
 
 class SMP_Conv2dIm2Col(nn.Module):
+    # Marks this module as consuming/producing the {'x': tensor, 'threshold': value} protocol,
+    # so generic forward adapters (see torchvision_transferlearning.py) know how to chain it.
+    _smp_dict_io = True
 
     def __init__(self, in_planes, planes, kernel_size=3, stride=1, padding=1, bias=False):
         super(SMP_Conv2dIm2Col, self).__init__()
@@ -39,6 +42,7 @@ class SMP_Conv2dIm2Col(nn.Module):
 
 
 class SMP_BN(nn.Module):
+    _smp_dict_io = True
 
     def __init__(self, num_features, eps=1e-05, momentum=0.1):
         super(SMP_BN, self).__init__()
@@ -51,24 +55,24 @@ class SMP_BN(nn.Module):
         self.register_buffer("running_var", torch.ones(num_features))
 
     def forward(self, x_input):
+        # El backbone en SMP se mantiene siempre congelado (solo se entrenan mask_scores),
+        # así que las estadísticas de BatchNorm tampoco deben moverse del checkpoint
+        # fine-tuneado. Antes, en modo train() (que es el modo activo durante todo
+        # SMPTrainer.training_step), se recalculaban mean/var del batch actual y se
+        # actualizaban running_mean/running_var vía EMA -- es decir, aunque los pesos de
+        # las conv quedaran congelados, la normalización iba derivando batch a batch
+        # durante las 50 épocas, hasta quedar descalibrada respecto a esos pesos fijos.
         input = x_input["x"]
-        if self.training:
-            batch_mean = input.mean(dim=(0, 2, 3), keepdim=True)
-            batch_var = input.var(dim=(0, 2, 3), keepdim=True, unbiased=False)
-            self.running_mean = (1 - self.momentum) * self.running_mean + self.momentum * batch_mean.squeeze()
-            self.running_var = (1 - self.momentum) * self.running_var + self.momentum * batch_var.squeeze()
-            mean = batch_mean
-            var = batch_var
-        else:
-            mean = self.running_mean.view(1, -1, 1, 1)
-            var = self.running_var.view(1, -1, 1, 1)
+        mean = self.running_mean.view(1, -1, 1, 1)
+        var = self.running_var.view(1, -1, 1, 1)
         input_n = (input - mean) / torch.sqrt(var + self.eps)
         out = input_n * self.weight.view(1, -1, 1, 1) + self.bias.view(1, -1, 1, 1)
-        return {'x':out, 
+        return {'x':out,
          'threshold':x_input["threshold"]}
 
 
 class SMP_RELU(nn.Module):
+    _smp_dict_io = True
 
     def __init__(self):
         super(SMP_RELU, self).__init__()
@@ -92,6 +96,7 @@ class SMP_AVG_POOL(nn.Module):
 
 
 class SMP_ADAPT_AVG_POOL(nn.Module):
+    _smp_dict_io = True
 
     def __init__(self):
         super(SMP_ADAPT_AVG_POOL, self).__init__()
@@ -105,6 +110,7 @@ class SMP_ADAPT_AVG_POOL(nn.Module):
 
 
 class SMP_MAX_POOL(nn.Module):
+    _smp_dict_io = True
 
     def __init__(self):
         super(SMP_MAX_POOL, self).__init__()

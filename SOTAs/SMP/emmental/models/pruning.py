@@ -34,7 +34,17 @@ class FCPrune(nn.Module):
         if hasattr(self.fc, "bias_mask"):
             prune.remove(self.fc, "bias")
 
-    def forward_default(self, x):
+    def forward_default(self, x_input):
+        # self.fc is swapped over the pruning lifecycle (dict-aware MaskedLinear while
+        # scoring/training, plain nn.Linear once apply_pruning_smp bakes in the final mask
+        # via torch.nn.utils.prune so check_pruning_rate() can see real zeros). Adapt the
+        # call to whichever one is currently installed instead of assuming a fixed protocol.
+        if isinstance(x_input, dict):
+            x, threshold = x_input['x'], x_input['threshold']
+        else:
+            x, threshold = x_input, 1
+        if getattr(self.fc, '_smp_dict_io', False):
+            return self.fc({'x': x, 'threshold': threshold})
         return self.fc(x)
 
     def forward_store_outputs(self, x):
@@ -131,14 +141,18 @@ class PruningModel(Model):
             break
 
     def check_pruning_rate(self):
+        # layer.fc.current_mask only exists while layer.fc is still the mask-scoring
+        # MaskedLinear; apply_pruning_smp() (models/smp.py) later swaps it for a plain
+        # nn.Linear with the mask baked into its weights via torch.nn.utils.prune, so count
+        # actual zeros across all parameters instead (matches models/pruning_old.py and
+        # models/torchvision_transferlearning.py's check_pruning_rate elsewhere in this repo).
         zeros = 0
         total = 0
-        for layer in self.fc_layers:
-            param = layer.fc.current_mask
+        for param in self.parameters():
             numel = param.numel()
             zeros += numel - param.nonzero().size(0)
             total += numel
-        
+
         if total > 0:
             zeros = zeros / total
             

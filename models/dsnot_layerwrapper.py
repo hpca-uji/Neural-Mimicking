@@ -16,7 +16,7 @@ class Wrapped:
         self.layer = layer
         self.dev = self.layer.weight.device
         self.rows = layer.weight.data.shape[0]
-        self.columns = layer.weight.data.shape[1]
+        self.columns = math.prod(layer.weight.data.shape[1:])
         self.nsamples = 0
 
         self.initial_method = initial_method
@@ -41,6 +41,15 @@ class Wrapped:
             if len(inp.shape) == 3:
                 inp = inp.reshape((-1, inp.shape[-1]))
             inp = inp.t()
+        elif isinstance(self.layer, nn.Conv2d):
+            unfold = nn.Unfold(
+                kernel_size=self.layer.kernel_size,
+                dilation=self.layer.dilation,
+                padding=self.layer.padding,
+                stride=self.layer.stride,
+            )
+            # (N, C_in, H, W) -> (N, C_in*kh*kw, L) -> (C_in*kh*kw, N*L)
+            inp = unfold(inp).permute(1, 0, 2).flatten(1)
         inp = inp.type(torch.float32)
 
         mean_inp = torch.mean(inp, dim=1, keepdim=True)

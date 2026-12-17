@@ -67,7 +67,18 @@ total_time = time.time()
 best_acc = 0
 
 def semckd_api(args, model_t, model_s, train_data, test_data):
-    return main_worker(args.gpu_id, args, model_t, model_s, train_data, test_data) 
+    return main_worker(args.gpu_id, args, model_t, model_s, train_data, test_data)
+
+
+def make_optimizer(opt, params):
+    """Mismo criterio que main2.py:make_optimizer, para usar el optimizer/lr resueltos
+    por best_hyperparameters (main2.py) en vez de un Adam(lr=0.001) fijo."""
+    if opt.optimizer == 'adamw':
+        return optim.AdamW(params, lr=opt.lr, betas=(0.9, 0.999), weight_decay=1e-3)
+    elif opt.optimizer == 'sgd':
+        return optim.SGD(params, lr=opt.lr, momentum=0.9, weight_decay=1e-3)
+    else:
+        return optim.Adam(params, lr=opt.lr, betas=(0.9, 0.999), weight_decay=1e-3)
 
 
 def main():
@@ -147,7 +158,7 @@ def main_worker(gpu, opt, model_t, model_s, train_data, test_data):
         module_list.cuda()
         cudnn.benchmark = True
 
-    optimizer = optim.Adam(trainable_list.parameters(), lr=0.001, betas=(0.9,0.999), weight_decay=1e-3)
+    optimizer = make_optimizer(opt, trainable_list.parameters())
  
     # routine
     for epoch in range(1, opt.epochs + 1):

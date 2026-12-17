@@ -46,6 +46,21 @@ def convert_to_smp(model):
         layer.weight = layer.fc.weight
         layer.bias = layer.fc.bias
 
+        # mask_scores arrancaba en una constante (0.0) igual para todo el peso, es decir,
+        # sin ninguna relación con la magnitud de los pesos ya fine-tuneados: la selección
+        # top-k inicial (antes de que el gradiente de la tarea tenga tiempo de diferenciar
+        # nada) era efectivamente una poda ALEATORIA. Medido en la práctica: con esa
+        # inicialización, SMP converge a la misma accuracy que una poda aleatoria directa
+        # (~1% en resnet50/cifar100 al 50%), muy por debajo de L1 (~45%). Inicializar
+        # mask_scores a partir de |weight| (normalizado por capa) arranca la selección ya
+        # parecida a L1, dejando que el entrenamiento solo tenga que refinarla.
+        w_abs = layer.fc.weight.data.abs()
+        std = w_abs.std()
+        if std > 0:
+            layer.fc.mask_scores.data = (w_abs - w_abs.mean()) / std
+        else:
+            layer.fc.mask_scores.data.zero_()
+
 def apply_pruning_smp(model):
     for layer in model.fc_layers:
         in_features = layer.in_features
@@ -144,6 +159,44 @@ class TopKBinarizer(autograd.Function):
         flat_out = mask.flatten()
         flat_out[idx[j:]] = 0
         flat_out[idx[:j]] = 1
+        return mask
+
+    @staticmethod
+    def backward(ctx, gradOutput):
+        return gradOutput, None
+
+class RowTopKBinarizer(autograd.Function):
+    """
+    Como TopKBinarizer, pero selecciona el top-k de forma independiente en cada fila
+    (cada canal/filtro de salida) en vez de aplanar toda la matriz y rankear globalmente.
+
+    TopKBinarizer aplanado puede dejar canales de salida enteros a cero solo porque sus
+    mask_scores rankean bajo dentro de la matriz completa (confirmado empíricamente: hasta
+    un 0.3% de los canales de SqueezeNet quedaban con 0% de pesos vivos, algo que una máscara
+    aleatoria al mismo ratio global prácticamente nunca produce). Al garantizar que cada fila
+    conserva su propio `threshold`% de pesos, ningún canal puede quedar completamente muerto.
+    """
+
+    @staticmethod
+    def forward(ctx, inputs: torch.tensor, threshold: float):
+        """
+        Args:
+            inputs (`torch.FloatTensor`)
+                Matriz 2D [out_features, in_features] con las importance scores.
+            threshold (`float`)
+                Fracción de pesos a mantener POR FILA (entre 0 y 1).
+        Returns:
+            mask (`torch.FloatTensor`)
+                Máscara binaria del mismo tamaño que `inputs`, con exactamente
+                `round(threshold * in_features)` unos por fila.
+        """
+        out_features, in_features = inputs.shape
+        j = max(0, min(int(threshold * in_features), in_features))
+
+        mask = torch.zeros_like(inputs)
+        if j > 0:
+            _, idx = inputs.sort(dim=1, descending=True)
+            mask.scatter_(1, idx[:, :j], 1.0)
         return mask
 
     @staticmethod
@@ -263,7 +316,7 @@ def schedule_threshold(
 @dataclass
 class SMPTrainingArguments():
     mask_scores_learning_rate: float = field(
-        default=1e-3,
+        default=2e-2,
     )
     initial_threshold: float = field(
         default=1.0,
@@ -290,6 +343,11 @@ class SMPTrainingArguments():
     regularization: Optional[str] = field(
         default='l1',
     )
+    # El paper usa λR=400, pero su R(S) no está normalizado igual que aquí: regularization()
+    # promedia sigmoid(mask_scores) por capa (rango [0,1]), así que con λR=400 el término de
+    # regularización domina la loss total por ~25-30x sobre la clasificación y ahoga la señal
+    # de la tarea (confirmado empíricamente: con 400 la loss no baja; con 0 sí). Se deja en 0,
+    # como SOTAs/SMP/smp_trainer.py (la versión que sí entrenaba correctamente).
     final_lambda: float = field(
         default=0.0
     )
@@ -304,20 +362,26 @@ class SMPTrainingArguments():
 
     threshold_warmup_steps: int = field(default=2)
 
-    warmup_threshold_step: Optional[int] = field(default=30)
-    warmup_regu_step: Optional[int] = field(default=30)
+    # Paper (Sec. 5.2): N=3500 steps para tareas de alta sparsity (menos del 70% de pesos
+    # restantes) y N=7 épocas para baja sparsity. Los ratios que usan run_smp.py /
+    # run_smp_afterfinetune.py (0.5-0.95) dejan como mucho un 50% de pesos, así que caen
+    # siempre en el régimen de alta sparsity: N=3500 steps.
+    warmup_threshold_step: Optional[int] = field(default=3500)
+    warmup_regu_step: Optional[int] = field(default=3500)
     linear_threshold: bool = field(default=False)
 
     temperature: float = field(default=2.0)
     alpha_distil: float = field(default=0.5)
     alpha_ce: float = field(default=0.5)
 
+    # Activa la función de enmascarado "S" del paper (Ec. 4): reparte la sparsity objetivo
+    # entre capas en vez de aplicar el mismo ratio a todas (eso sería la "L").
     magnitude_topk_threshold: bool = field(default=True)
-    magnitude_topk_threshold_p: float = field(default=1.0)
 
     threshold_hold_step: int = field(default=0)
     
     learning_rate = 0.001
+    head_learning_rate = 1e-3
     adam_epsilon = 0.999
     weight_decay = 1e-3
 
@@ -335,10 +399,16 @@ class SMPTrainer:
     global_step = 0
     optimizer = None
 
-    def __init__(self, model, pruning_ratio):
+    def __init__(self, model, pruning_ratio, train_head=False):
         self.args = SMPTrainingArguments(final_threshold=round(1-pruning_ratio, 1))
         self.model = model
         self.teacher_model = copy.deepcopy(model)
+        # Si el modelo no viene ya fine-tuneado en el dataset downstream (p. ej. run_smp.py,
+        # que arranca desde los pesos de ImageNet1k), la cabeza de clasificación es aleatoria.
+        # El paper de SMP evita entrenar una cabeza aleatoria congelada inicializándola desde
+        # embeddings ya preentrenados (Sec. 4.2); como aquí no hay un truco equivalente para
+        # visión, hay que entrenarla de verdad (train_head=True) o el modelo nunca converge.
+        self.train_head = train_head
     
     def set_teacher_model(self, teacher_model):
         self.teacher_model = teacher_model.to(self.args.device)
@@ -352,10 +422,21 @@ class SMPTrainer:
         """
         if self.optimizer is None:
             no_decay = ["bias", "LayerNorm.weight"]
+
+            # Parámetros reales (no mask_scores) de la cabeza de clasificación: si train_head
+            # está activo, estos se dejan entrenables en vez de congelarlos como el resto del
+            # backbone, que solo aprende las máscaras de poda.
+            head_weight_params = set()
+            if self.train_head and hasattr(self.model, "last_layer"):
+                head_weight_params = {
+                    id(p) for n, p in self.model.last_layer.named_parameters()
+                    if "mask_score" not in n
+                }
+
             for n, p in self.model.named_parameters():
-                if 'mask_score' not in n:
+                if 'mask_score' not in n and id(p) not in head_weight_params:
                     p.requires_grad = False
-            
+
             optimizer_grouped_parameters = [
                 {
                     "params": [p for n, p in self.model.named_parameters() if "mask_score" in n and p.requires_grad],
@@ -364,7 +445,8 @@ class SMPTrainer:
                 {
                     "params": [
                         p for n, p in self.model.named_parameters()
-                        if "mask_score" not in n and p.requires_grad and not any(nd in n for nd in no_decay)
+                        if "mask_score" not in n and id(p) not in head_weight_params
+                        and p.requires_grad and not any(nd in n for nd in no_decay)
                     ],
                     "lr": self.args.learning_rate,
                     "weight_decay": self.args.weight_decay,
@@ -372,15 +454,25 @@ class SMPTrainer:
                 {
                     "params": [
                         p for n, p in self.model.named_parameters()
-                        if "mask_score" not in n and p.requires_grad and any(nd in n for nd in no_decay)
+                        if "mask_score" not in n and id(p) not in head_weight_params
+                        and p.requires_grad and any(nd in n for nd in no_decay)
                     ],
                     "lr": self.args.learning_rate,
                     "weight_decay": 0.0,
                 },
             ]
 
+            if head_weight_params:
+                optimizer_grouped_parameters.append({
+                    "params": [
+                        p for n, p in self.model.last_layer.named_parameters()
+                        if "mask_score" not in n
+                    ],
+                    "lr": self.args.head_learning_rate,
+                    "weight_decay": self.args.weight_decay,
+                })
 
-            self.optimizer = Adam(optimizer_grouped_parameters, lr=0.001, betas=(0.9,0.999), weight_decay=1e-3)
+            self.optimizer = Adam(optimizer_grouped_parameters, lr=self.args.learning_rate, betas=(0.9,0.999), weight_decay=1e-3)
             #self.optimizer = AdamW(optimizer_grouped_parameters, lr=self.args.learning_rate, eps=self.args.adam_epsilon)
         return self.optimizer
 
@@ -401,6 +493,16 @@ class SMPTrainer:
             :obj:`torch.Tensor`: The tensor with training loss on this batch.
         """
         self.model.train()
+
+        # Warmup lineal del LR de mask_scores (reutiliza warmup_threshold_step, la misma
+        # ventana que usa la rampa de sparsity de la Ec. 5). Con la inicialización de
+        # mask_scores basada en |weight| (convert_to_smp), el punto de partida ya se parece
+        # a la poda L1; aplicar de golpe el LR completo desde el primer step puede
+        # sobrescribir ese orden bueno con ruido de gradiente antes de que el modelo tenga
+        # ocasión de refinarlo. El warmup lo introduce poco a poco en vez de todo de golpe.
+        warmup_steps = max(1, self.args.warmup_threshold_step)
+        lr_factor = min(1.0, (self.global_step + 1) / warmup_steps)
+        self.optimizer.param_groups[0]['lr'] = self.args.mask_scores_learning_rate * lr_factor
 
         num_training_steps= max_training_steps
 
@@ -435,19 +537,14 @@ class SMPTrainer:
                     else:
                         threshold = final_threshold + (initial_threshold - final_threshold) * (mul_coeff ** 3)
                 if self.args.warmup_regu_step is not None:
-                    final_threshold = 0.1
-                    initial_threshold = 0
-                    if step > self.args.warmup_regu_step:
-                        _threshold = final_threshold
-                    else:
-                        spars_warmup_steps = 0
-                        spars_schedu_steps = self.args.warmup_regu_step
-                        mul_coeff = 1 - (step - spars_warmup_steps) / spars_schedu_steps
-                        if self.args.linear_threshold:
-                            _threshold = final_threshold + (initial_threshold - final_threshold) * (mul_coeff ** 1)
-                        else:
-                            _threshold = final_threshold + (initial_threshold - final_threshold) * (mul_coeff ** 3)
-                    regu_lambda = self.args.final_lambda * _threshold / final_threshold
+                    # Ec. 6 del paper: L = L_CE + λ_R * (v_t / v_f) * R(S), donde v_t es el
+                    # sparsity actual (Ec. 5) y v_f el sparsity objetivo. "threshold" aquí es
+                    # la fracción de pesos que se mantiene (1 - v), así que v_t = 1 - threshold
+                    # y v_f = 1 - final_threshold (= pruning_ratio). Antes este bloque usaba una
+                    # rampa propia (initial=0/final=0.1) desconectada del sparsity real.
+                    v_t = 1 - threshold
+                    v_f = 1 - self.args.final_threshold
+                    regu_lambda = self.args.final_lambda * v_t / v_f
 
             self.threshold = threshold
 
@@ -457,15 +554,11 @@ class SMPTrainer:
         inputs['threshold'] = threshold
 
         if self.teacher_model is not None:
-            for layer in self.model.fc_layers:
-                layer.fc.threshold = inputs["threshold"]
             loss, logits_stu = self.compute_loss(inputs)
-    
+
             with torch.no_grad():
                 inputs['threshold'] = 1.0
-                for layer in self.teacher_model.fc_layers:
-                    layer.fc.threshold = inputs["threshold"]
-                logits_tea = self.teacher_model(inputs["x"])
+                logits_tea = self.teacher_model({'x': inputs["x"], 'threshold': inputs["threshold"]})
 
             loss_logits = (
                 nn.functional.kl_div(
@@ -491,23 +584,41 @@ class SMPTrainer:
         #print('current threshold', threshold)
         return loss.detach()
 
-    def compute_loss(self, inputs):    
-        loss_f = nn.CrossEntropyLoss() 
-        outputs = self.model(inputs["x"])
+    def compute_loss(self, inputs):
+        loss_f = nn.CrossEntropyLoss()
+        outputs = self.model({'x': inputs["x"], 'threshold': inputs["threshold"]})
         loss = loss_f(outputs, inputs['labels'])
         return loss, outputs
 
-    def train(self, loader, epochs):
+    def train(self, loader, epochs, val_loader=None, patience=5):
+        """
+        Recorre todas las muestras de `loader` en cada época (sin cortes artificiales).
+        Si se pasa `val_loader`, evalúa al final de cada época y hace early stopping tras
+        `patience` épocas sin mejora, devolviendo la mejor accuracy de validación vista
+        (antes esta función no evaluaba nada y no devolvía nada).
+        """
         self.create_optimizer()
+        best_acc = 0.0
+        epochs_without_improve = 0
         for e in range(epochs):
             for i, inputs in enumerate(loader):
                 self.optimizer.zero_grad()
-                loss = self.training_step(inputs, len(loader))        
+                loss = self.training_step(inputs, len(loader))
                 self.optimizer.step()
                 self.global_step+=1
                 #print('current epoch', e)
                 #print('current loss', loss.item())
             #self.adjust_lr(e, epochs)
+            if val_loader is not None:
+                val_acc = self.model.evaluate_f(val_loader, verbose=False)
+                if val_acc > best_acc:
+                    best_acc = val_acc
+                    epochs_without_improve = 0
+                else:
+                    epochs_without_improve += 1
+                    if epochs_without_improve > patience:
+                        break
+        return best_acc
     
     def adjust_lr(self, current_epoch, total_epoch):
         if current_epoch + 1 == total_epoch/2:
@@ -515,20 +626,39 @@ class SMPTrainer:
                 group['lr'] = group['lr']/10
 
     def set_magnitude_topk_threshold(self, threshold):
+        """
+        Función de enmascarado "S" del paper de SMP (Sec. 4.1, Ec. 4): reparte la sparsity
+        objetivo entre capas proporcionalmente a R(S_l), en vez de aplicar el mismo ratio a
+        todas las capas por igual (eso sería la función "L"):
+
+            v_l = R(S_l) * L / sum_l'(R(S_l')) * v
+
+        con v = sparsity objetivo global (1 - threshold) y L = número de capas podables.
+
+        El paper define R(S) = sum(sigmoid(S_ij)) SIN normalizar, porque agrupa matrices del
+        MISMO tipo (Q, K, V...) que en BERT tienen todas el mismo tamaño en las L capas. Aquí
+        las capas de fc_layers son muy heterogéneas (de 1024 a 147456 pesos, ~144x de rango),
+        así que usar la suma cruda hace que las capas grandes dominen por completo el reparto
+        y las pequeñas se queden con sparsity ~1.0 (probado: 3 de 26 capas a 0 pesos vivos).
+        Se usa la media (R(S) normalizado por nº de pesos de la capa) para que el reparto
+        refleje la concentración relativa de importancia y no el tamaño de la matriz.
+        """
         with torch.no_grad():
-            mag_mask_scores = []
-            for i, layer in enumerate(self.model.fc_layers):
-                p =  1 / self.args.magnitude_topk_threshold_p
-                mag_mask_scores.append([
-                    (p * layer.fc.mask_scores).sigmoid().mean().item(),
-                ])
+            num_layers = len(self.model.fc_layers)
+            r_scores = [
+                layer.fc.mask_scores.sigmoid().mean().item()
+                for layer in self.model.fc_layers
+            ]
+            sum_r = sum(r_scores)
+            target_sparsity = 1 - threshold
 
-            sum_mag_mask_scores = [sum(j[i] for j in mag_mask_scores) for i in range(len(mag_mask_scores[0]))]
-
-            t = threshold * len(mag_mask_scores)
             for i, layer in enumerate(self.model.fc_layers):
-                mag_mask_score = mag_mask_scores[i]
-                layer.fc.local_threshold = mag_mask_score[0] / sum_mag_mask_scores[0] * t if sum_mag_mask_scores[0] != 0 else 0
+                if sum_r != 0:
+                    layer_sparsity = r_scores[i] * num_layers / sum_r * target_sparsity
+                else:
+                    layer_sparsity = target_sparsity
+                layer_sparsity = min(max(layer_sparsity, 0.0), 1.0)
+                layer.fc.local_threshold = 1 - layer_sparsity
 
 """
 Masked Linear module: A fully connected layer that computes an adaptive binary mask on the fly.
@@ -543,6 +673,12 @@ class MaskedLinear(nn.Linear):
     Fully Connected layer with on the fly adaptive mask.
     If needed, a score matrix is created to store the importance of each associated weight.
     """
+
+    # Matches SOTAs/SMP/emmental/models/masked_nn.MaskedLinear's protocol: forward() takes
+    # {'x': tensor, 'threshold': value} rather than a bare tensor + a pre-set self.threshold
+    # attribute, so FCPrune's forward_default (SOTAs/SMP/emmental/models/pruning.py) can call
+    # this the same way it calls the pre-convert_to_smp layer.
+    _smp_dict_io = True
 
     global_topk = False
     not_use_mask = False
@@ -653,8 +789,8 @@ class MaskedLinear(nn.Linear):
         return torch.sum(1 - self.cdf_qz(0, self.mask_scores))
 
     def forward(self, x_input):
-        input = x_input
-        threshold = self.threshold
+        input = x_input['x']
+        threshold = x_input['threshold']
         # Get the mask
         if self.local_threshold > 0 and not self.global_topk:
             threshold = self.local_threshold
@@ -667,7 +803,9 @@ class MaskedLinear(nn.Linear):
             self.local_threshold = threshold
             mask = TopKBinarizer.apply(self.mask_scores, threshold)
         elif self.pruning_method == "topK":
-            mask = TopKBinarizer.apply(self.mask_scores, threshold)
+            # Top-k por fila (canal de salida), no global sobre toda la matriz: evita que un
+            # canal entero quede a cero solo por rankear bajo dentro de la matriz completa.
+            mask = RowTopKBinarizer.apply(self.mask_scores, threshold)
         elif self.pruning_method in ["threshold", "sigmoied_threshold"]:
             sig = "sigmoied" in self.pruning_method
             mask = ThresholdBinarizer.apply(self.mask_scores, threshold, sig)

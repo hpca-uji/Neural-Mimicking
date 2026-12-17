@@ -139,10 +139,11 @@ def return_reorder_indice(input_tensor):
 
 
 def prune_DSnoT(args, model, dataloader, device=torch.device("cuda:0")):
+    model.eval()
     layers = sub_modules(model)
     for i in range(len(layers)):
         layer = layers[i]
-        subset = find_layers(layer)
+        subset = find_layers(layer, layers=[nn.Linear, nn.Conv2d])
         wrapped_layers = {}
         for name in subset:
             wrapped_layers[name] = Wrapped(
@@ -160,11 +161,11 @@ def prune_DSnoT(args, model, dataloader, device=torch.device("cuda:0")):
         for name in wrapped_layers:
             handles.append(subset[name].register_forward_hook(add_batch(name)))
              
-        for i, (batch_i, batch_l) in enumerate(dataloader):
+        for b, (batch_i, batch_l) in enumerate(dataloader):
             with torch.no_grad():
                 images, labels = batch_i.to(device), batch_l.to(device)
                 model(images)
-            if i + 1 == args.nsamples:
+            if b + 1 == args.nsamples:
                 break
 
         for h in handles:
@@ -173,18 +174,21 @@ def prune_DSnoT(args, model, dataloader, device=torch.device("cuda:0")):
         for name in subset:
             #print(f"pruning layer {i} name {name}")
 
-            DSnoT_metric = subset[name].weight.data * wrapped_layers[name].sum_metric_row.reshape((1, -1))
+            # 2D view of the weight (identity for nn.Linear, flattened for nn.Conv2d).
+            # It's a view (not a copy), so in-place edits on it modify the real weight.
+            weight_data = subset[name].weight.data
+            weight2d = weight_data.view(weight_data.shape[0], -1)
+
+            DSnoT_metric = weight2d * wrapped_layers[name].sum_metric_row.reshape((1, -1))
 
             if args.initial_method == "wanda":
-                initial_metric = torch.abs(subset[name].weight.data) * torch.sqrt(
+                initial_metric = torch.abs(weight2d) * torch.sqrt(
                     wrapped_layers[name].scaler_row.reshape((1, -1))
                 )
             elif args.initial_method == "magnitude":
-                initial_metric = torch.abs(subset[name].weight.data)
+                initial_metric = torch.abs(weight2d)
             elif args.initial_method == "sparsegpt":
-                W = subset[name].weight.data.clone()
-                if isinstance(subset[name], nn.Conv2d):
-                    W = W.flatten(1)
+                W = weight2d.clone()
                 W = W.float()
 
                 H = wrapped_layers[name].H
@@ -224,7 +228,7 @@ def prune_DSnoT(args, model, dataloader, device=torch.device("cuda:0")):
             weight_mask.scatter_(1, initial_prune_indices, True)
 
             metric_for_regrowing = DSnoT_metric.clone()
-            wanda_metric = torch.abs(subset[name].weight.data) * torch.sqrt(
+            wanda_metric = torch.abs(weight2d) * torch.sqrt(
                 wrapped_layers[name].scaler_row.reshape((1, -1))
             )
 
@@ -259,30 +263,30 @@ def prune_DSnoT(args, model, dataloader, device=torch.device("cuda:0")):
 
             indice_indice_list_for_regrowing = torch.zeros(
                     (reconstruction_error.shape[0], 2),
-                    device=reconstruction_error.device,
+                    device=torch.device('cpu'),
                     dtype=torch.long,
             )
-            last_one = regrowing_indices_block.shape[-1] - 1
-            indice_indice_list_for_regrowing[:, 1] = last_one
+            regrow_last_one = regrowing_indices_block.shape[-1] - 1
+            indice_indice_list_for_regrowing[:, 1] = regrow_last_one
 
             update_num_for_regrowing = torch.ones(
                     (reconstruction_error.shape[0], 2),
-                    device=reconstruction_error.device,
+                    device=torch.device('cpu'),
                     dtype=torch.long,
             )
             update_num_for_regrowing[:, 1] = -1
 
             indice_indice_list_for_pruning = torch.zeros(
                     (reconstruction_error.shape[0], 2),
-                    device=reconstruction_error.device,
+                    device=torch.device('cpu'),
                     dtype=torch.long,
             )
-            last_one = pruning_indices_block.shape[-1] - 1
-            indice_indice_list_for_pruning[:, 1] = last_one
+            prune_last_one = pruning_indices_block.shape[-1] - 1
+            indice_indice_list_for_pruning[:, 1] = prune_last_one
 
             update_num_for_pruning = torch.ones(
                     (reconstruction_error.shape[0], 2),
-                    device=reconstruction_error.device,
+                    device=torch.device('cpu'),
                     dtype=torch.long,
             )
             update_num_for_pruning[:, 1] = -1
@@ -316,14 +320,18 @@ def prune_DSnoT(args, model, dataloader, device=torch.device("cuda:0")):
                     1, regrowing_indice.to(torch.int64).cpu()
                 )
 
-                indice_indice_list_for_regrowing.cpu().scatter_(
+                indice_indice_list_for_regrowing.scatter_(
                     1,
                     indice_of_indice_indice_list_for_regrowing.cpu(),
                     indice_indice_for_regrowing.cpu()
-                    + update_num_for_regrowing.cpu().gather(
+                    + update_num_for_regrowing.gather(
                         1, indice_of_indice_indice_list_for_regrowing.cpu()
                     ),
                 )
+                # Clamp so the pointer never runs past the available
+                # candidate indices, no matter how many cycles are spent
+                # on a row whose reconstruction_error keeps the same sign.
+                indice_indice_list_for_regrowing.clamp_(0, regrow_last_one)
 
                 # pruning
                 #print('pruning')
@@ -347,14 +355,17 @@ def prune_DSnoT(args, model, dataloader, device=torch.device("cuda:0")):
                     1, pruning_indice.to(torch.int64).cpu()
                  )
 
-                indice_indice_list_for_pruning.cpu().scatter_(
+                indice_indice_list_for_pruning.scatter_(
                     1,
-                    indice_of_indice_indice_list_for_pruning.cpu(), 
+                    indice_of_indice_indice_list_for_pruning.cpu(),
                     indice_indice_for_pruning.cpu()
-                    + update_num_for_pruning.cpu().gather(
+                    + update_num_for_pruning.gather(
                                 1, indice_of_indice_indice_list_for_pruning.cpu()
                     ),
                 )
+                # Same rationale as above: keep the pruning-side pointer
+                # within bounds regardless of cycle_time / layer size.
+                indice_indice_list_for_pruning.clamp_(0, prune_last_one)
             
                 # change mask
                 #print('change mask')
@@ -392,7 +403,7 @@ def prune_DSnoT(args, model, dataloader, device=torch.device("cuda:0")):
                     )
 
 
-            subset[name].weight.data[weight_mask] = 0
+            weight2d[weight_mask] = 0
     torch.cuda.empty_cache()
 
 
