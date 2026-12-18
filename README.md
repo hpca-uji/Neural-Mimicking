@@ -23,6 +23,8 @@ If you use this code, please cite:
 }
 ```
 
+To cite this software, use the "Cite this repository" button on GitHub, which reads [`CITATION.cff`](CITATION.cff).
+
 ## Requirements
 
 ```bash
@@ -140,3 +142,7 @@ python main_semckd.py --model resnet50 --dataset cifar100
 python main_smp.py --model resnet50 --dataset cifar100                # from ImageNet-1k weights
 python main_smp_afterfinetune.py --model resnet50 --dataset cifar100  # from fine-tuned weights
 ```
+
+## License
+
+This code is released under the [MIT License](LICENSE).

@@ -1,0 +1,72 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below. Please also cite the article that describes the method (see references)."
+type: software
+title: "Neural-Mimicking: one-shot prune-and-mimic for accuracy recovery in transfer learning"
+version: 1.0.0
+date-released: "2026-12-18"
+abstract: >-
+  Implementation of Neural-Mimicking (NM), the method described in Mestre et
+  al. (2027), Neurocomputing. NM is a one-shot, layer-wise, unstructured
+  pruning procedure that recovers the accuracy of pruned deep neural networks
+  without backpropagation: at each layer it prunes and then reconstructs the
+  retained weights by solving a least-squares problem, using a dual-stream
+  teacher-student design that accounts for the mismatch introduced by earlier
+  layers. The repository provides the method, the pruning criteria (L1,
+  random, L-OBS, Neural Relief), the least-squares solvers (L-BFGS, SGD, SVD,
+  RRQR), the data loaders, and the scripts that reproduce the experiments of
+  the article on SqueezeNet-v1.1, ResNet-50 and ViT-B/16 with CIFAR-100,
+  Imagenette2, Tiny-ImageNet and ImageNet-1K, including the DSnoT, SMP and
+  SemCKD baselines.
+license: MIT
+repository-code: "https://github.com/hpca-uji/Neural-Mimicking"
+keywords:
+  - pruning
+  - model compression
+  - transfer learning
+  - one-shot pruning
+  - unstructured pruning
+  - layer-wise reconstruction
+  - least-squares reconstruction
+  - deep neural networks
+  - PyTorch
+authors:
+  - family-names: "Mestre"
+    given-names: "Jose I."
+    orcid: "https://orcid.org/0000-0001-5954-4131"
+    affiliation: "Universitat Jaume I"
+  - family-names: "Hu"
+    given-names: "Wenhao"
+    affiliation: "University of Glasgow"
+  - family-names: "Dolz"
+    given-names: "Manuel F."
+    orcid: "https://orcid.org/0000-0001-9466-3398"
+    affiliation: "Universitat Jaume I"
+  - family-names: "Cano"
+    given-names: "José"
+    orcid: "https://orcid.org/0000-0002-2243-389X"
+    affiliation: "University of Glasgow"
+references:
+  - type: article
+    title: "Neural-Mimicking: One-Shot Prune-and-Mimic for Accuracy Recovery in Transfer Learning"
+    authors:
+      - family-names: "Mestre"
+        given-names: "Jose I."
+        orcid: "https://orcid.org/0000-0001-5954-4131"
+      - family-names: "Hu"
+        given-names: "Wenhao"
+      - family-names: "Dolz"
+        given-names: "Manuel F."
+        orcid: "https://orcid.org/0000-0001-9466-3398"
+      - family-names: "Cano"
+        given-names: "José"
+        orcid: "https://orcid.org/0000-0002-2243-389X"
+    journal: "Neurocomputing"
+    publisher:
+      name: "Elsevier"
+    year: 2027
+    month: 3
+    volume: 716
+    start: 135939
+    issn: "0925-2312"
+    doi: 10.1016/j.neucom.2026.135939
+    url: "https://doi.org/10.1016/j.neucom.2026.135939"
